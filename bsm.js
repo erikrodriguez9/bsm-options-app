@@ -65,3 +65,57 @@ export function pricePut(S, K, r, sigma, T) {
   const D2 = d2(S, K, r, sigma, T);
   return K * Math.exp(-r * T) * normCdf(-D2) - S * normCdf(-D1);
 }
+
+/**
+ * Greeks. Gamma and vega are identical for calls and puts under BSM.
+ * Theta and delta differ by option type. All are "raw" units:
+ *   - delta: dPrice/dS, unitless (0 to 1 for calls, -1 to 0 for puts)
+ *   - gamma: d(delta)/dS, i.e. per $1 move in S
+ *   - theta: dPrice/dt, PER YEAR (and negative = T counts down as time
+ *     passes). Divide by 365 for the usual "theta per day" convention.
+ *   - vega: dPrice/dsigma, PER 1.00 (100 percentage points) of vol.
+ *     Divide by 100 for the usual "vega per 1 vol point" convention.
+ *
+ * At the T->0 or sigma->0 boundary these are degenerate (the payoff has a
+ * kink), so each function returns the boundary-consistent value rather
+ * than NaN/Infinity; see step 6 for the fuller edge-case treatment.
+ */
+
+export function deltaCall(S, K, r, sigma, T) {
+  if (T <= 0 || sigma <= 0) return S > K ? 1 : S < K ? 0 : 0.5;
+  return normCdf(d1(S, K, r, sigma, T));
+}
+
+export function deltaPut(S, K, r, sigma, T) {
+  return deltaCall(S, K, r, sigma, T) - 1;
+}
+
+export function gamma(S, K, r, sigma, T) {
+  if (T <= 0 || sigma <= 0) return 0;
+  const D1 = d1(S, K, r, sigma, T);
+  return normPdf(D1) / (S * sigma * Math.sqrt(T));
+}
+
+export function vega(S, K, r, sigma, T) {
+  if (T <= 0 || sigma <= 0) return 0;
+  const D1 = d1(S, K, r, sigma, T);
+  return S * normPdf(D1) * Math.sqrt(T);
+}
+
+export function thetaCall(S, K, r, sigma, T) {
+  if (T <= 0 || sigma <= 0) return 0;
+  const D1 = d1(S, K, r, sigma, T);
+  const D2 = d2(S, K, r, sigma, T);
+  const term1 = -(S * normPdf(D1) * sigma) / (2 * Math.sqrt(T));
+  const term2 = -r * K * Math.exp(-r * T) * normCdf(D2);
+  return term1 + term2;
+}
+
+export function thetaPut(S, K, r, sigma, T) {
+  if (T <= 0 || sigma <= 0) return 0;
+  const D1 = d1(S, K, r, sigma, T);
+  const D2 = d2(S, K, r, sigma, T);
+  const term1 = -(S * normPdf(D1) * sigma) / (2 * Math.sqrt(T));
+  const term2 = r * K * Math.exp(-r * T) * normCdf(-D2);
+  return term1 + term2;
+}
