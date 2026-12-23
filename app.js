@@ -69,42 +69,357 @@ function updateValueLabels(inputs) {
   outs.T.textContent = inputs.T.toFixed(3);
 }
 
+// --- Shared metric evaluation, used by both the readouts panel and the
+// chart so they can never disagree about what "Theta" or "Vega" means. ---
+
+const METRICS = {
+  price: { label: 'Price', unit: '', decimals: 2, dollar: true },
+  delta: { label: 'Delta', unit: '', decimals: 3, dollar: false },
+  gamma: { label: 'Gamma', unit: '', decimals: 4, dollar: false },
+  theta: { label: 'Theta', unit: '/day', decimals: 4, dollar: true },
+  vega: { label: 'Vega', unit: '/1% vol', decimals: 4, dollar: true },
+};
+
+/**
+ * Value of `key` ('price'|'delta'|'gamma'|'theta'|'vega') at a given S,
+ * for the currently selected option type, in display units (theta/day,
+ * vega per 1 vol point -- see step 4).
+ */
+function metricAt(key, S, { K, r, sigma, T }) {
+  switch (key) {
+    case 'price':
+      return optionType === 'call' ? priceCall(S, K, r, sigma, T) : pricePut(S, K, r, sigma, T);
+    case 'delta':
+      return optionType === 'call' ? deltaCall(S, K, r, sigma, T) : deltaPut(S, K, r, sigma, T);
+    case 'gamma':
+      return gamma(S, K, r, sigma, T);
+    case 'theta': {
+      const perYear = optionType === 'call' ? thetaCall(S, K, r, sigma, T) : thetaPut(S, K, r, sigma, T);
+      return perYear / 365;
+    }
+    case 'vega':
+      return vega(S, K, r, sigma, T) / 100;
+    default:
+      throw new Error(`unknown metric: ${key}`);
+  }
+}
+
+function formatValue(key, value) {
+  const { decimals, dollar } = METRICS[key];
+  const text = Math.abs(value).toFixed(decimals);
+  const sign = value < 0 ? '-' : '';
+  return dollar ? `${sign}$${text}` : `${sign}${text}`;
+}
+
 function recompute() {
-  const { S, K, sigma, r, T } = readInputs();
-  updateValueLabels({ S, K, r, T });
+  const inputs = readInputs();
+  updateValueLabels(inputs);
 
-  const price = optionType === 'call'
-    ? priceCall(S, K, r, sigma, T)
-    : pricePut(S, K, r, sigma, T);
+  results.price.textContent = formatValue('price', metricAt('price', inputs.S, inputs));
+  results.delta.textContent = formatValue('delta', metricAt('delta', inputs.S, inputs));
+  results.gamma.textContent = formatValue('gamma', metricAt('gamma', inputs.S, inputs));
+  results.theta.textContent = formatValue('theta', metricAt('theta', inputs.S, inputs));
+  results.vega.textContent = formatValue('vega', metricAt('vega', inputs.S, inputs));
 
-  const delta = optionType === 'call'
-    ? deltaCall(S, K, r, sigma, T)
-    : deltaPut(S, K, r, sigma, T);
+  status.textContent = `Live — ${optionType} @ S=${inputs.S.toFixed(2)}`;
 
-  const g = gamma(S, K, r, sigma, T);
-  const v = vega(S, K, r, sigma, T);
-
-  const thetaPerYear = optionType === 'call'
-    ? thetaCall(S, K, r, sigma, T)
-    : thetaPut(S, K, r, sigma, T);
-
-  // Display conventions: theta per calendar day, vega per 1 percentage
-  // point of vol (both requested explicitly -- the raw bsm.js units are
-  // per year and per 1.00/100% respectively).
-  const thetaPerDay = thetaPerYear / 365;
-  const vegaPerPoint = v / 100;
-
-  results.price.textContent = `$${price.toFixed(2)}`;
-  results.delta.textContent = delta.toFixed(3);
-  results.gamma.textContent = g.toFixed(4);
-  results.theta.textContent = `$${thetaPerDay.toFixed(4)}`;
-  results.vega.textContent = `$${vegaPerPoint.toFixed(4)}`;
-
-  status.textContent = `Live — ${optionType} @ S=${S.toFixed(2)}`;
+  renderChart(inputs);
 }
 
 for (const slider of Object.values(sliders)) {
   slider.addEventListener('input', recompute);
 }
+
+// --- Chart: selected metric vs stock price, marker at current S. ---
+
+const chartMetricSelect = document.getElementById('chart-metric');
+const svg = document.getElementById('chart-svg');
+const svgNS = 'http://www.w3.org/2000/svg';
+const chartTitle = document.getElementById('chart-title');
+const chartDesc = document.getElementById('chart-desc');
+const gridlinesG = document.getElementById('chart-gridlines');
+const axesG = document.getElementById('chart-axes');
+const linePath = document.getElementById('chart-line');
+const guideLine = document.getElementById('chart-guide');
+const markerDot = document.getElementById('chart-marker');
+const markerLabel = document.getElementById('chart-marker-label');
+const crosshair = document.getElementById('chart-crosshair');
+const hoverDot = document.getElementById('chart-hover-dot');
+const tooltip = document.getElementById('chart-tooltip');
+const tableHeader = document.getElementById('chart-table-metric-header');
+const tableBody = document.querySelector('#chart-table tbody');
+
+const CHART = { marginLeft: 56, marginRight: 16, marginTop: 16, marginBottom: 30, width: 600, height: 300 };
+const N_SAMPLES = 121;
+
+// Cached from the last render, so pointer/keyboard handlers don't have
+// to recompute the curve on every mousemove.
+let lastSamples = null; // { xs: number[], ys: number[], key, inputs }
+
+function plotBounds() {
+  return {
+    left: CHART.marginLeft,
+    right: CHART.width - CHART.marginRight,
+    top: CHART.marginTop,
+    bottom: CHART.height - CHART.marginBottom,
+  };
+}
+
+function niceTicks(min, max, count = 4) {
+  if (min === max) return [min];
+  const span = max - min;
+  const rawStep = span / count;
+  const mag = 10 ** Math.floor(Math.log10(rawStep));
+  const norm = rawStep / mag;
+  const step = (norm >= 5 ? 5 : norm >= 2 ? 2 : 1) * mag;
+  const start = Math.ceil(min / step) * step;
+  const ticks = [];
+  for (let t = start; t <= max + step * 1e-9; t += step) ticks.push(t);
+  return ticks.length ? ticks : [min, max];
+}
+
+function clearChildren(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+function svgText(x, y, content, extraClass = '') {
+  const t = document.createElementNS(svgNS, 'text');
+  t.setAttribute('x', x);
+  t.setAttribute('y', y);
+  t.setAttribute('class', `chart-axis-label ${extraClass}`.trim());
+  t.textContent = content;
+  return t;
+}
+
+function renderChart(inputs) {
+  const key = chartMetricSelect.value;
+  const { label, unit } = METRICS[key];
+  const sMin = Number(sliders.S.min);
+  const sMax = Number(sliders.S.max);
+
+  const xs = [];
+  const ys = [];
+  for (let i = 0; i < N_SAMPLES; i++) {
+    const s = sMin + ((sMax - sMin) * i) / (N_SAMPLES - 1);
+    xs.push(s);
+    ys.push(metricAt(key, s, inputs));
+  }
+
+  let yMin = Math.min(...ys);
+  let yMax = Math.max(...ys);
+  if (yMin === yMax) {
+    yMin -= 1;
+    yMax += 1;
+  } else {
+    const pad = (yMax - yMin) * 0.1;
+    yMin -= pad;
+    yMax += pad;
+  }
+
+  const { left, right, top, bottom } = plotBounds();
+  const xScale = (s) => left + ((s - sMin) / (sMax - sMin)) * (right - left);
+  const yScale = (v) => bottom - ((v - yMin) / (yMax - yMin)) * (bottom - top);
+
+  lastSamples = { xs, ys, key, inputs, xScale, yScale, yMin, yMax };
+
+  // Line path.
+  const d = xs.map((s, i) => `${i === 0 ? 'M' : 'L'}${xScale(s).toFixed(2)},${yScale(ys[i]).toFixed(2)}`).join(' ');
+  linePath.setAttribute('d', d);
+
+  // Gridlines + axis ticks (hairline, solid, recessive -- per the
+  // dataviz skill's mark spec).
+  clearChildren(gridlinesG);
+  clearChildren(axesG);
+
+  for (const ytick of niceTicks(yMin, yMax)) {
+    const y = yScale(ytick);
+    const gl = document.createElementNS(svgNS, 'line');
+    gl.setAttribute('x1', left);
+    gl.setAttribute('x2', right);
+    gl.setAttribute('y1', y);
+    gl.setAttribute('y2', y);
+    gl.setAttribute('class', 'chart-gridline');
+    gridlinesG.appendChild(gl);
+
+    const label = svgText(left - 8, y + 3, formatValue(key, ytick));
+    label.setAttribute('text-anchor', 'end');
+    axesG.appendChild(label);
+  }
+
+  for (const xtick of [sMin, (sMin + sMax) / 2, sMax]) {
+    const x = xScale(xtick);
+    const t = svgText(x, bottom + 18, `$${xtick.toFixed(0)}`);
+    t.setAttribute('text-anchor', xtick === sMin ? 'start' : xtick === sMax ? 'end' : 'middle');
+    axesG.appendChild(t);
+  }
+
+  const baseline = document.createElementNS(svgNS, 'line');
+  baseline.setAttribute('x1', left);
+  baseline.setAttribute('x2', right);
+  baseline.setAttribute('y1', bottom);
+  baseline.setAttribute('y2', bottom);
+  baseline.setAttribute('class', 'chart-axis-line');
+  axesG.appendChild(baseline);
+
+  // Marker + direct label at the current stock price -- the one point
+  // the whole app revolves around, so it earns the sparing direct label.
+  const curS = inputs.S;
+  const curVal = metricAt(key, curS, inputs);
+  const mx = xScale(curS);
+  const my = yScale(curVal);
+
+  guideLine.setAttribute('x1', mx);
+  guideLine.setAttribute('x2', mx);
+  guideLine.setAttribute('y1', bottom);
+  guideLine.setAttribute('y2', my);
+
+  markerDot.setAttribute('cx', mx);
+  markerDot.setAttribute('cy', my);
+
+  markerLabel.setAttribute('x', mx + 8);
+  markerLabel.setAttribute('y', my - 8);
+  markerLabel.textContent = formatValue(key, curVal);
+
+  // Titles for assistive tech, kept in sync with what's plotted.
+  const typeLabel = optionType === 'call' ? 'call' : 'put';
+  chartTitle.textContent = `${label} vs stock price`;
+  chartDesc.textContent =
+    `${label} of the ${typeLabel} for stock prices from $${sMin.toFixed(0)} to $${sMax.toFixed(0)}. ` +
+    `At the current stock price of $${curS.toFixed(2)}, ${label.toLowerCase()} is ${formatValue(key, curVal)}${unit}.`;
+
+  tableHeader.textContent = `${label}${unit ? ' (' + unit.replace('/', 'per ') + ')' : ''}`;
+  renderTable(key, xs, ys, curS);
+
+  // Hide any stale hover state from before this render.
+  hideCrosshair();
+}
+
+function renderTable(key, xs, ys, curS) {
+  clearChildren(tableBody);
+  const rowCount = 13;
+  const seen = new Set();
+  const rows = [];
+  for (let i = 0; i < rowCount; i++) {
+    const idx = Math.round((i * (xs.length - 1)) / (rowCount - 1));
+    seen.add(idx);
+    rows.push({ s: xs[idx], v: ys[idx], isCurrent: false });
+  }
+  rows.push({ s: curS, v: metricAt(key, curS, lastSamples.inputs), isCurrent: true });
+  rows.sort((a, b) => a.s - b.s);
+
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    if (row.isCurrent) tr.classList.add('current-row');
+    const tdS = document.createElement('td');
+    tdS.textContent = `$${row.s.toFixed(2)}${row.isCurrent ? ' (current)' : ''}`;
+    const tdV = document.createElement('td');
+    tdV.textContent = formatValue(key, row.v);
+    tr.append(tdS, tdV);
+    tableBody.appendChild(tr);
+  }
+}
+
+function hideCrosshair() {
+  crosshair.setAttribute('hidden', '');
+  hoverDot.setAttribute('hidden', '');
+  tooltip.setAttribute('hidden', '');
+}
+
+function showCrosshairAt(clientX, clientY) {
+  if (!lastSamples) return;
+  const { xs, ys, key, xScale, yScale } = lastSamples;
+  const rect = svg.getBoundingClientRect();
+  const scaleX = CHART.width / rect.width;
+  const xInViewBox = (clientX - rect.left) * scaleX;
+
+  // Snap to the nearest sampled S.
+  const { left, right } = plotBounds();
+  const frac = Math.min(1, Math.max(0, (xInViewBox - left) / (right - left)));
+  const idx = Math.round(frac * (xs.length - 1));
+
+  const x = xScale(xs[idx]);
+  const y = yScale(ys[idx]);
+
+  crosshair.removeAttribute('hidden');
+  crosshair.setAttribute('x1', x);
+  crosshair.setAttribute('x2', x);
+  crosshair.setAttribute('y1', plotBounds().top);
+  crosshair.setAttribute('y2', plotBounds().bottom);
+
+  hoverDot.removeAttribute('hidden');
+  hoverDot.setAttribute('cx', x);
+  hoverDot.setAttribute('cy', y);
+
+  tooltip.removeAttribute('hidden');
+  clearChildren(tooltip);
+  const rowS = document.createElement('div');
+  const labelS = document.createElement('span');
+  labelS.className = 'tt-label';
+  labelS.textContent = 'S';
+  const valueS = document.createElement('span');
+  valueS.className = 'tt-value';
+  valueS.textContent = `$${xs[idx].toFixed(2)}`;
+  rowS.append(labelS, valueS);
+
+  const rowV = document.createElement('div');
+  const labelV = document.createElement('span');
+  labelV.className = 'tt-label';
+  labelV.textContent = METRICS[key].label;
+  const valueV = document.createElement('span');
+  valueV.className = 'tt-value';
+  valueV.textContent = formatValue(key, ys[idx]);
+  rowV.append(labelV, valueV);
+
+  tooltip.append(rowS, rowV);
+
+  // Position the tooltip in CSS pixels, relative to the chart container.
+  const containerRect = svg.parentElement.getBoundingClientRect();
+  const pxX = rect.left - containerRect.left + x / scaleX;
+  const pxY = rect.top - containerRect.top + y / scaleX;
+  tooltip.style.left = `${pxX}px`;
+  tooltip.style.top = `${pxY}px`;
+
+  return idx;
+}
+
+svg.addEventListener('pointermove', (e) => showCrosshairAt(e.clientX, e.clientY));
+svg.addEventListener('pointerleave', hideCrosshair);
+
+// Keyboard equivalent: focus the chart, then use Left/Right to move the
+// crosshair across samples -- same tooltip content as hover, per the
+// dataviz skill's "same details on keyboard focus as on hover" rule.
+let focusedIndex = null;
+svg.addEventListener('focus', () => {
+  if (!lastSamples) return;
+  focusedIndex = Math.round(((Number(sliders.S.value) - Number(sliders.S.min)) / (Number(sliders.S.max) - Number(sliders.S.min))) * (lastSamples.xs.length - 1));
+  showFocusedTooltip();
+});
+svg.addEventListener('blur', hideCrosshair);
+svg.addEventListener('keydown', (e) => {
+  if (!lastSamples) return;
+  if (e.key === 'ArrowLeft') {
+    focusedIndex = Math.max(0, (focusedIndex ?? 0) - 1);
+    e.preventDefault();
+    showFocusedTooltip();
+  } else if (e.key === 'ArrowRight') {
+    focusedIndex = Math.min(lastSamples.xs.length - 1, (focusedIndex ?? 0) + 1);
+    e.preventDefault();
+    showFocusedTooltip();
+  } else if (e.key === 'Escape') {
+    hideCrosshair();
+  }
+});
+
+function showFocusedTooltip() {
+  if (!lastSamples || focusedIndex === null) return;
+  const { xScale, yScale, xs, ys } = lastSamples;
+  const rect = svg.getBoundingClientRect();
+  const scaleX = CHART.width / rect.width;
+  const clientX = rect.left + xScale(xs[focusedIndex]) / scaleX;
+  const clientY = rect.top + yScale(ys[focusedIndex]) / scaleX;
+  showCrosshairAt(clientX, clientY);
+}
+
+chartMetricSelect.addEventListener('change', recompute);
 
 setOptionType('call'); // also triggers the first recompute

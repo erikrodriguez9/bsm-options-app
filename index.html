@@ -88,9 +88,48 @@
       </dl>
     </section>
 
-    <section id="chart-panel" class="panel">
-      <h2>Chart</h2>
-      <p class="placeholder">Chart goes here (step 5).</p>
+    <section id="chart-panel" class="panel panel-wide">
+      <div class="chart-head">
+        <h2>Chart</h2>
+        <div class="chart-controls">
+          <label for="chart-metric">Plot</label>
+          <select id="chart-metric">
+            <option value="price" selected>Price</option>
+            <option value="delta">Delta</option>
+            <option value="gamma">Gamma</option>
+            <option value="theta">Theta ($/day)</option>
+            <option value="vega">Vega ($/1% vol)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <svg id="chart-svg" viewBox="0 0 600 300" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc" tabindex="0">
+          <title id="chart-title">Price vs stock price</title>
+          <desc id="chart-desc">Line chart of the selected value against stock price, with a marker at the current stock price.</desc>
+          <g id="chart-gridlines"></g>
+          <g id="chart-axes"></g>
+          <path id="chart-line" fill="none"></path>
+          <line id="chart-guide"></line>
+          <circle id="chart-marker" r="5"></circle>
+          <text id="chart-marker-label"></text>
+          <line id="chart-crosshair" hidden></line>
+          <circle id="chart-hover-dot" r="4" hidden></circle>
+        </svg>
+        <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+      </div>
+
+      <details class="chart-table-toggle">
+        <summary>Show data table</summary>
+        <div class="table-scroll">
+          <table id="chart-table">
+            <thead>
+              <tr><th>Stock price (S)</th><th id="chart-table-metric-header">Price</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </details>
     </section>
   </main>
 
