@@ -67,3 +67,98 @@ footer {
   font-family: var(--mono);
   font-size: 0.8rem;
 }
+
+/* --- Call/put toggle --- */
+
+.type-toggle {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.toggle-btn {
+  flex: 1;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toggle-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06101d;
+}
+
+/* --- Slider controls --- */
+
+.control { margin-bottom: 1.1rem; }
+.control:last-child { margin-bottom: 0; }
+
+.control-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.control-label label { color: var(--text); }
+
+.control-value {
+  font-family: var(--mono);
+  color: var(--accent);
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  background: transparent;
+}
+
+/* --- Price & Greeks readouts --- */
+
+.readouts {
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.readout-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.readout-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.readout-row dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.readout-row .unit {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.readout-row dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 1rem;
+}
+
+.price-row dd {
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--accent);
+}

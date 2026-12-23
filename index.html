@@ -15,12 +15,77 @@
   <main>
     <section id="controls" class="panel">
       <h2>Inputs</h2>
-      <p class="placeholder">Sliders go here (step 4).</p>
+
+      <div class="type-toggle" role="group" aria-label="Option type">
+        <button type="button" id="type-call" class="toggle-btn" aria-pressed="true">Call</button>
+        <button type="button" id="type-put" class="toggle-btn" aria-pressed="false">Put</button>
+      </div>
+
+      <div class="control">
+        <div class="control-label">
+          <label for="S">Stock price (S)</label>
+          <span class="control-value">$<span id="S-out">42.00</span></span>
+        </div>
+        <input type="range" id="S" min="1" max="200" step="0.5" value="42">
+      </div>
+
+      <div class="control">
+        <div class="control-label">
+          <label for="K">Strike (K)</label>
+          <span class="control-value">$<span id="K-out">40.00</span></span>
+        </div>
+        <input type="range" id="K" min="1" max="200" step="0.5" value="40">
+      </div>
+
+      <div class="control">
+        <div class="control-label">
+          <label for="sigma">Volatility (&sigma;)</label>
+          <span class="control-value"><span id="sigma-out">20</span>%</span>
+        </div>
+        <input type="range" id="sigma" min="0" max="150" step="1" value="20">
+      </div>
+
+      <div class="control">
+        <div class="control-label">
+          <label for="r">Risk-free rate (r)</label>
+          <span class="control-value"><span id="r-out">10.00</span>%</span>
+        </div>
+        <input type="range" id="r" min="-5" max="20" step="0.25" value="10">
+      </div>
+
+      <div class="control">
+        <div class="control-label">
+          <label for="T">Time to expiry (T)</label>
+          <span class="control-value"><span id="T-out">0.500</span> yr</span>
+        </div>
+        <input type="range" id="T" min="0" max="5" step="0.01" value="0.5">
+      </div>
     </section>
 
     <section id="results" class="panel">
       <h2>Price &amp; Greeks</h2>
-      <p class="placeholder">Readouts go here (steps 2&ndash;3).</p>
+      <dl class="readouts">
+        <div class="readout-row price-row">
+          <dt>Price</dt>
+          <dd id="out-price">&mdash;</dd>
+        </div>
+        <div class="readout-row">
+          <dt>Delta</dt>
+          <dd id="out-delta">&mdash;</dd>
+        </div>
+        <div class="readout-row">
+          <dt>Gamma</dt>
+          <dd id="out-gamma">&mdash;</dd>
+        </div>
+        <div class="readout-row">
+          <dt>Theta <span class="unit">/ day</span></dt>
+          <dd id="out-theta">&mdash;</dd>
+        </div>
+        <div class="readout-row">
+          <dt>Vega <span class="unit">/ 1% vol</span></dt>
+          <dd id="out-vega">&mdash;</dd>
+        </div>
+      </dl>
     </section>
 
     <section id="chart-panel" class="panel">
