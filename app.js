@@ -105,9 +105,13 @@ function metricAt(key, S, { K, r, sigma, T }) {
 }
 
 function formatValue(key, value) {
+  if (!Number.isFinite(value)) return '—';
   const { decimals, dollar } = METRICS[key];
   const text = Math.abs(value).toFixed(decimals);
-  const sign = value < 0 ? '-' : '';
+  // Round before signing: a value like -1e-9 rounds to "0.0000" at this
+  // precision, and showing "-$0.0000" reads as a bug even though the
+  // underlying number is correct. Drop the sign once rounding erases it.
+  const sign = value < 0 && parseFloat(text) !== 0 ? '-' : '';
   return dollar ? `${sign}$${text}` : `${sign}${text}`;
 }
 
@@ -313,11 +317,9 @@ function renderChart(inputs) {
 function renderTable(key, xs, ys, curS) {
   clearChildren(tableBody);
   const rowCount = 13;
-  const seen = new Set();
   const rows = [];
   for (let i = 0; i < rowCount; i++) {
     const idx = Math.round((i * (xs.length - 1)) / (rowCount - 1));
-    seen.add(idx);
     rows.push({ s: xs[idx], v: ys[idx], isCurrent: false });
   }
   rows.push({ s: curS, v: metricAt(key, curS, lastSamples.inputs), isCurrent: true });
@@ -341,7 +343,7 @@ function hideCrosshair() {
   tooltip.setAttribute('hidden', '');
 }
 
-function showCrosshairAt(clientX, clientY) {
+function showCrosshairAt(clientX) {
   if (!lastSamples) return;
   const { xs, ys, key, xScale, yScale } = lastSamples;
   const rect = svg.getBoundingClientRect();
@@ -398,7 +400,7 @@ function showCrosshairAt(clientX, clientY) {
   return idx;
 }
 
-svg.addEventListener('pointermove', (e) => showCrosshairAt(e.clientX, e.clientY));
+svg.addEventListener('pointermove', (e) => showCrosshairAt(e.clientX));
 svg.addEventListener('pointerleave', hideCrosshair);
 
 // Keyboard equivalent: focus the chart, then use Left/Right to move the
@@ -428,12 +430,11 @@ svg.addEventListener('keydown', (e) => {
 
 function showFocusedTooltip() {
   if (!lastSamples || focusedIndex === null) return;
-  const { xScale, yScale, xs, ys } = lastSamples;
+  const { xScale, xs } = lastSamples;
   const rect = svg.getBoundingClientRect();
   const scaleX = CHART.width / rect.width;
   const clientX = rect.left + xScale(xs[focusedIndex]) / scaleX;
-  const clientY = rect.top + yScale(ys[focusedIndex]) / scaleX;
-  showCrosshairAt(clientX, clientY);
+  showCrosshairAt(clientX);
 }
 
 chartMetricSelect.addEventListener('change', recompute);
