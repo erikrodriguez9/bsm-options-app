@@ -142,6 +142,7 @@ const axesG = document.getElementById('chart-axes');
 const linePath = document.getElementById('chart-line');
 const guideLine = document.getElementById('chart-guide');
 const markerDot = document.getElementById('chart-marker');
+const markerLabelBg = document.getElementById('chart-marker-label-bg');
 const markerLabel = document.getElementById('chart-marker-label');
 const crosshair = document.getElementById('chart-crosshair');
 const hoverDot = document.getElementById('chart-hover-dot');
@@ -276,9 +277,24 @@ function renderChart(inputs) {
   markerDot.setAttribute('cx', mx);
   markerDot.setAttribute('cy', my);
 
-  markerLabel.setAttribute('x', mx + 8);
-  markerLabel.setAttribute('y', my - 8);
+  // Flip the label to whichever side of the marker has room, so it never
+  // runs off the plot or sits on top of a steep stretch of the line.
+  const nearRightEdge = right - mx < 70;
+  const nearTopEdge = my - top < 20;
+  const labelX = nearRightEdge ? mx - 10 : mx + 10;
+  const labelY = nearTopEdge ? my + 20 : my - 10;
+  markerLabel.setAttribute('x', labelX);
+  markerLabel.setAttribute('y', labelY);
+  markerLabel.setAttribute('text-anchor', nearRightEdge ? 'end' : 'start');
   markerLabel.textContent = formatValue(key, curVal);
+
+  // A backing chip so the label stays legible over the line/gridlines
+  // underneath it, rather than letting the stroke show through the text.
+  const labelBox = markerLabel.getBBox();
+  markerLabelBg.setAttribute('x', labelBox.x - 4);
+  markerLabelBg.setAttribute('y', labelBox.y - 2);
+  markerLabelBg.setAttribute('width', labelBox.width + 8);
+  markerLabelBg.setAttribute('height', labelBox.height + 4);
 
   // Titles for assistive tech, kept in sync with what's plotted.
   const typeLabel = optionType === 'call' ? 'call' : 'put';

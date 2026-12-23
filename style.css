@@ -1,19 +1,34 @@
 :root {
-  --bg: #11141a;
-  --panel: #1a1f29;
-  --border: #2b3240;
-  --text: #e6e9ef;
-  --muted: #8b93a3;
-  --accent: #4da3ff;
+  /* Commit to one explicit light theme (matching IE's own brand pages)
+     regardless of the viewer's OS setting -- without this, browsers
+     render native form controls (range-input track, etc.) using the
+     OS's dark palette even though every other color here is explicit. */
+  color-scheme: light;
+
+  /* IE University's official brand palette (ie.edu brand guide,
+     "What color is IE?"): Pantone 287C / hex 00338d is the University's
+     own color; Pantone 2925C / hex 0097dc is the corporate logo's accent
+     (the dot over the "i"). Used here as navy for headings/ink-on-fill
+     and cyan for interactive accents, over IE's white-card-on-light-grey
+     look rather than this app's original dark theme. */
+  --bg: #f4f6fa;
+  --panel: #ffffff;
+  --border: #c7cfda;
+  --text: #1a2744;
+  --muted: #5b6b85;
+  --navy: #00338d;
+  --accent: #0097dc;
+  --on-navy: #ffffff;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Chart: dataviz skill's validated dark-mode categorical slot 1 (blue),
-     checked with scripts/validate_palette.js against this panel surface --
-     all gates pass. Kept distinct from --accent (used for buttons/sliders)
-     so the chart's one series has its own intentional value. */
-  --chart-series-1: #3987e5;
-  --chart-grid: #2c2c2a;
+  /* Chart: IE's cyan, checked with the dataviz skill's
+     scripts/validate_palette.js against this white panel surface in
+     light mode -- lightness band, chroma floor, and contrast all pass.
+     (Navy fails the chart-mark lightness band -- by design, it reads as
+     ink/text everywhere else in this page, not as a plotted mark.) */
+  --chart-series-1: #0097dc;
+  --chart-grid: #e3e8ef;
 }
 
 * { box-sizing: border-box; }
@@ -32,6 +47,7 @@ header { margin-bottom: 1.5rem; }
 h1 {
   margin: 0;
   font-size: 1.5rem;
+  color: var(--navy);
 }
 
 .subtitle {
@@ -52,6 +68,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 1rem;
+  box-shadow: 0 1px 3px rgba(26, 39, 68, 0.08);
 }
 
 .panel h2 {
@@ -96,9 +113,9 @@ footer {
 }
 
 .toggle-btn[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #06101d;
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--on-navy);
 }
 
 /* --- Slider controls --- */
@@ -118,13 +135,29 @@ footer {
 
 .control-value {
   font-family: var(--mono);
-  color: var(--accent);
+  color: var(--navy);
 }
 
 input[type="range"] {
   width: 100%;
   accent-color: var(--accent);
   background: transparent;
+}
+
+/* Chrome's native unfilled range track defaults to a dark neutral
+   regardless of color-scheme -- override it explicitly so it reads as
+   part of this light theme. accent-color above still colors the thumb
+   and (in Chromium/Firefox) the filled portion before it. */
+input[type="range"]::-webkit-slider-runnable-track {
+  background: var(--border);
+  height: 4px;
+  border-radius: 2px;
+}
+
+input[type="range"]::-moz-range-track {
+  background: var(--border);
+  height: 4px;
+  border-radius: 2px;
 }
 
 /* --- Price & Greeks readouts --- */
@@ -167,7 +200,7 @@ input[type="range"] {
 .price-row dd {
   font-size: 1.4rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--navy);
 }
 
 /* --- Chart panel --- */
@@ -256,6 +289,11 @@ input[type="range"] {
   stroke-width: 2;
 }
 
+#chart-marker-label-bg {
+  fill: var(--panel);
+  fill-opacity: 0.9;
+}
+
 #chart-marker-label {
   fill: var(--text);
   font-size: 12px;
@@ -278,12 +316,13 @@ input[type="range"] {
 .chart-tooltip {
   position: absolute;
   pointer-events: none;
-  background: var(--bg);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.4rem 0.6rem;
   font-size: 0.8rem;
   white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(26, 39, 68, 0.15);
   transform: translate(-50%, -115%);
 }
 
