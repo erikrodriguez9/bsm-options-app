@@ -115,15 +115,29 @@ function formatValue(key, value) {
   return dollar ? `${sign}$${text}` : `${sign}${text}`;
 }
 
+/**
+ * Sets a readout's text and, only when the displayed value actually
+ * changes, briefly tags it `.is-updating` so the CSS color transition on
+ * `.readout-row dd` has a real state change to animate -- a bare CSS
+ * transition can't react to text content changing on its own.
+ */
+function setReadout(el, text) {
+  if (el.textContent === text) return;
+  el.textContent = text;
+  el.classList.add('is-updating');
+  clearTimeout(el._updateTimer);
+  el._updateTimer = setTimeout(() => el.classList.remove('is-updating'), 160);
+}
+
 function recompute() {
   const inputs = readInputs();
   updateValueLabels(inputs);
 
-  results.price.textContent = formatValue('price', metricAt('price', inputs.S, inputs));
-  results.delta.textContent = formatValue('delta', metricAt('delta', inputs.S, inputs));
-  results.gamma.textContent = formatValue('gamma', metricAt('gamma', inputs.S, inputs));
-  results.theta.textContent = formatValue('theta', metricAt('theta', inputs.S, inputs));
-  results.vega.textContent = formatValue('vega', metricAt('vega', inputs.S, inputs));
+  setReadout(results.price, formatValue('price', metricAt('price', inputs.S, inputs)));
+  setReadout(results.delta, formatValue('delta', metricAt('delta', inputs.S, inputs)));
+  setReadout(results.gamma, formatValue('gamma', metricAt('gamma', inputs.S, inputs)));
+  setReadout(results.theta, formatValue('theta', metricAt('theta', inputs.S, inputs)));
+  setReadout(results.vega, formatValue('vega', metricAt('vega', inputs.S, inputs)));
 
   status.textContent = `Live — ${optionType} @ S=${inputs.S.toFixed(2)}`;
 
@@ -154,7 +168,12 @@ const tooltip = document.getElementById('chart-tooltip');
 const tableHeader = document.getElementById('chart-table-metric-header');
 const tableBody = document.querySelector('#chart-table tbody');
 
-const CHART = { marginLeft: 56, marginRight: 16, marginTop: 16, marginBottom: 30, width: 600, height: 300 };
+// height bumped from 300 to 450 (a baseline shape -- see the responsive
+// fill in style.css, which lets the chart grow beyond this on wide
+// screens). width is unchanged, so this doesn't affect the on-screen
+// size of any SVG label text -- that's governed by rendered width, not
+// height.
+const CHART = { marginLeft: 56, marginRight: 16, marginTop: 16, marginBottom: 30, width: 600, height: 450 };
 const N_SAMPLES = 121;
 
 // Cached from the last render, so pointer/keyboard handlers don't have
@@ -348,6 +367,12 @@ function showCrosshairAt(clientX) {
   const { xs, ys, key, xScale, yScale } = lastSamples;
   const rect = svg.getBoundingClientRect();
   const scaleX = CHART.width / rect.width;
+  // Kept separate from scaleX: the chart now fills its card responsively
+  // (preserveAspectRatio="none" on desktop widths), so rendered width and
+  // height no longer scale uniformly -- reusing scaleX for a Y-space
+  // conversion would misplace the tooltip vertically whenever the card's
+  // aspect ratio differs from the viewBox's 600:450.
+  const scaleY = CHART.height / rect.height;
   const xInViewBox = (clientX - rect.left) * scaleX;
 
   // Snap to the nearest sampled S.
@@ -393,7 +418,7 @@ function showCrosshairAt(clientX) {
   // Position the tooltip in CSS pixels, relative to the chart container.
   const containerRect = svg.parentElement.getBoundingClientRect();
   const pxX = rect.left - containerRect.left + x / scaleX;
-  const pxY = rect.top - containerRect.top + y / scaleX;
+  const pxY = rect.top - containerRect.top + y / scaleY;
   tooltip.style.left = `${pxX}px`;
   tooltip.style.top = `${pxY}px`;
 

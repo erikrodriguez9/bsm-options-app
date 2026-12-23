@@ -19,7 +19,7 @@
   --navy: #00338d;
   --accent: #0097dc;
   --on-navy: #ffffff;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Chart: IE's cyan, checked with the dataviz skill's
@@ -29,6 +29,16 @@
      ink/text everywhere else in this page, not as a plotted mark.) */
   --chart-series-1: #0097dc;
   --chart-grid: #e3e8ef;
+
+  /* Spacing scale -- applied to the major gaps/padding below, not a full
+     literal-to-token refactor of every rule in this file. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
 }
 
 * { box-sizing: border-box; }
@@ -58,25 +68,54 @@ h1 {
 
 main {
   display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  align-items: start;
+  gap: var(--space-6);
+  grid-template-columns: minmax(300px, 380px) 1fr;
+  grid-template-areas:
+    "controls chart"
+    "results  chart";
+}
+
+#controls { grid-area: controls; }
+#results { grid-area: results; }
+#chart-panel { grid-area: chart; }
+
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "controls"
+      "results"
+      "chart";
+  }
 }
 
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 1rem;
+  padding: var(--space-5);
   box-shadow: 0 1px 3px rgba(26, 39, 68, 0.08);
 }
 
 .panel h2 {
-  margin: 0 0 0.75rem;
-  font-size: 0.8rem;
+  margin: 0 0 var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.78rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   color: var(--muted);
+}
+
+.panel h2::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 0.9em;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .placeholder {
@@ -195,19 +234,36 @@ input[type="range"]::-moz-range-track {
   margin: 0;
   font-family: var(--mono);
   font-size: 1rem;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.readout-row dd.is-updating {
+  color: var(--accent);
+}
+
+.price-row {
+  background: linear-gradient(135deg, rgba(0, 151, 220, 0.08), rgba(0, 51, 141, 0.05));
+  border: 1px solid rgba(0, 51, 141, 0.12);
+  border-radius: 8px;
+  padding: var(--space-3) var(--space-4);
+}
+
+.price-row dt {
+  color: var(--navy);
+  font-weight: 600;
 }
 
 .price-row dd {
-  font-size: 1.4rem;
-  font-weight: 600;
+  font-size: 1.75rem;
+  font-weight: 700;
   color: var(--navy);
 }
 
-/* --- Chart panel --- */
-
-.panel-wide {
-  grid-column: 1 / -1;
+.price-row dd.is-updating {
+  color: var(--accent);
 }
+
+/* --- Chart panel --- */
 
 .chart-head {
   display: flex;
@@ -244,9 +300,33 @@ input[type="range"]::-moz-range-track {
 
 #chart-svg {
   width: 100%;
-  height: auto;
+  aspect-ratio: 600 / 450;
   display: block;
   touch-action: pan-y;
+}
+
+/* On wide-enough screens, #chart-panel is a flex column so the chart can
+   grow to fill the card's full stretched height (matching the combined
+   height of the stacked Inputs + Price & Greeks column) instead of being
+   capped at its own 600:450 aspect ratio, which only looks proportionate
+   at one specific width. preserveAspectRatio="none" on the svg element
+   (see index.html) lets it stretch to fill non-uniformly; below this
+   breakpoint (single-column layout) the base aspect-ratio rule above is
+   all that applies, so the chart keeps its normal fixed shape. */
+@media (min-width: 761px) {
+  #chart-panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chart-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+
+  #chart-svg {
+    height: 100%;
+  }
 }
 
 #chart-svg:focus-visible {
@@ -338,7 +418,7 @@ input[type="range"]::-moz-range-track {
 }
 
 .chart-table-toggle {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
   font-size: 0.85rem;
 }
 
