@@ -45,14 +45,14 @@
 
 body {
   margin: 0;
-  padding: 1.5rem;
+  padding: var(--space-3) var(--space-6);
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
   line-height: 1.5;
 }
 
-header { margin-bottom: 1.5rem; }
+header { margin-bottom: var(--space-2); }
 
 h1 {
   margin: 0;
@@ -68,7 +68,7 @@ h1 {
 
 main {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
   grid-template-columns: minmax(300px, 380px) 1fr;
   grid-template-areas:
     "controls chart"
@@ -93,12 +93,12 @@ main {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: var(--space-5);
+  padding: 0.875rem;
   box-shadow: 0 1px 3px rgba(26, 39, 68, 0.08);
 }
 
 .panel h2 {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-2);
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -125,7 +125,7 @@ main {
 }
 
 footer {
-  margin-top: 1.5rem;
+  margin-top: var(--space-2);
   color: var(--muted);
   font-family: var(--mono);
   font-size: 0.8rem;
@@ -136,12 +136,12 @@ footer {
 .type-toggle {
   display: flex;
   gap: 0.5rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--space-2);
 }
 
 .toggle-btn {
   flex: 1;
-  padding: 0.5rem;
+  padding: 0.4rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: transparent;
@@ -159,14 +159,14 @@ footer {
 
 /* --- Slider controls --- */
 
-.control { margin-bottom: 1.1rem; }
+.control { margin-bottom: var(--space-2); }
 .control:last-child { margin-bottom: 0; }
 
 .control-label {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: 0.3rem;
+  margin-bottom: var(--space-1);
   font-size: 0.9rem;
 }
 
@@ -204,14 +204,14 @@ input[type="range"]::-moz-range-track {
 .readouts {
   margin: 0;
   display: grid;
-  gap: 0.6rem;
+  gap: 0.4rem;
 }
 
 .readout-row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding-bottom: 0.6rem;
+  padding-bottom: 0.4rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -245,7 +245,7 @@ input[type="range"]::-moz-range-track {
   background: linear-gradient(135deg, rgba(0, 151, 220, 0.08), rgba(0, 51, 141, 0.05));
   border: 1px solid rgba(0, 51, 141, 0.12);
   border-radius: 8px;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
 }
 
 .price-row dt {
@@ -312,7 +312,17 @@ input[type="range"]::-moz-range-track {
    at one specific width. preserveAspectRatio="none" on the svg element
    (see index.html) lets it stretch to fill non-uniformly; below this
    breakpoint (single-column layout) the base aspect-ratio rule above is
-   all that applies, so the chart keeps its normal fixed shape. */
+   all that applies, so the chart keeps its normal fixed shape.
+
+   The grid row heights themselves are set explicitly in pixels by
+   app.js (syncGridRows), not left as `auto` -- SVG has its own native
+   intrinsic aspect ratio from its viewBox, independent of any CSS
+   aspect-ratio property, which browsers fall back to while resolving a
+   percentage height against an as-yet-undetermined ancestor (true
+   during the grid's own auto-sizing pass, before stretch applies). That
+   fallback scales with the chart column's own (viewport-dependent)
+   width, inflating the row -- and therefore the left column -- more at
+   wider screens. Explicit row heights remove the ambiguity entirely. */
 @media (min-width: 761px) {
   #chart-panel {
     display: flex;

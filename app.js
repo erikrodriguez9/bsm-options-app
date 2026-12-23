@@ -464,4 +464,49 @@ function showFocusedTooltip() {
 
 chartMetricSelect.addEventListener('change', recompute);
 
+// --- Keep the chart column's height pinned to the left column's. ---
+//
+// CSS alone can't do this reliably: SVG has its own intrinsic aspect
+// ratio (from its viewBox) that browsers fall back to while resolving a
+// percentage height against an as-yet-undetermined ancestor -- which
+// happens during the grid's own "auto" row-sizing pass, before stretch
+// is even resolved. That fallback scales with the chart column's own
+// (viewport-dependent) width, so a CSS-only approach inflates the grid
+// row more at wider screens, stretching the left column along with it
+// instead of the other way around. Measuring the real rendered heights
+// and setting the row tracks to explicit pixel values removes the
+// ambiguity entirely -- #chart-panel's existing flex-fill (see
+// style.css) then reliably matches whatever height those two explicit
+// rows add up to, at any viewport width.
+const mainEl = document.querySelector('main');
+const twoColumnQuery = window.matchMedia('(min-width: 761px)');
+
+function syncGridRows() {
+  if (!twoColumnQuery.matches) {
+    mainEl.style.removeProperty('grid-template-rows');
+    mainEl.style.removeProperty('align-items');
+    return;
+  }
+  // Measure each panel's natural (un-stretched) height first. Reading
+  // offsetHeight *without* this would just report whatever height the
+  // previous stretch/auto-sizing pass already produced -- including the
+  // inflated one this function exists to correct -- silently copying
+  // the bug forward instead of fixing it. align-items:start (items
+  // aligned to the row's start, not stretched to fill it) doesn't
+  // change how tall each item's own box naturally is, only where it
+  // sits -- so this gives the real number.
+  mainEl.style.alignItems = 'start';
+  const controlsH = document.getElementById('controls').offsetHeight;
+  const resultsH = document.getElementById('results').offsetHeight;
+  mainEl.style.removeProperty('align-items');
+  mainEl.style.gridTemplateRows = `${controlsH}px ${resultsH}px`;
+}
+
+window.addEventListener('resize', syncGridRows);
+twoColumnQuery.addEventListener('change', syncGridRows);
+// Inter can swap in after first paint and change text metrics/heights;
+// re-sync once it's actually loaded, not just on initial layout.
+if (document.fonts) document.fonts.ready.then(syncGridRows);
+
 setOptionType('call'); // also triggers the first recompute
+syncGridRows();
