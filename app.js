@@ -1,55 +1,107 @@
-// Wiring between the DOM and the pure maths in bsm.js.
+// Wiring between the DOM and the pure maths in position.js, bsm.js
+// and chart-range.js.
 import {
-  priceCall, pricePut,
-  deltaCall, deltaPut,
-  gamma, vega,
-  thetaCall, thetaPut,
-} from './bsm.js';
+  STRATEGIES, buildLegs, positionMetric, payoffAtExpiry, payoffSummary,
+} from './position.js';
 import { stockPriceRange } from './chart-range.js';
 
 const status = document.getElementById('status');
 
-// Sliders: each maps directly to a BSM input, except sigma and r which
-// are displayed/slid in percentage points (e.g. 20 = 20%) and converted
-// to decimal before hitting bsm.js.
-const sliders = {
-  S: document.getElementById('S'),
-  K: document.getElementById('K'),
-  sigma: document.getElementById('sigma'),
-  r: document.getElementById('r'),
-  T: document.getElementById('T'),
+// --- Inputs. Each has a slider and a number field that stay in sync. ---
+
+// Values as shown: sigma, r and width are percentages, converted to decimals
+// in readInputs(). `decimals` is the precision a typed value is kept to;
+// `pad` keeps trailing zeros. This is the source of truth rather than the
+// slider, which can only hold multiples of its step.
+const INPUTS = {
+  S: { decimals: 2, pad: true },
+  K: { decimals: 2, pad: true },
+  sigma: { decimals: 2, pad: false },
+  r: { decimals: 2, pad: true },
+  T: { decimals: 3, pad: true },
+  width: { decimals: 2, pad: false },
 };
+const values = {};
 
-const outs = {
-  S: document.getElementById('S-out'),
-  K: document.getElementById('K-out'),
-  sigma: document.getElementById('sigma-out'),
-  r: document.getElementById('r-out'),
-  T: document.getElementById('T-out'),
-};
+for (const [key, input] of Object.entries(INPUTS)) {
+  input.slider = document.getElementById(key);
+  input.field = document.getElementById(`${key}-field`);
+  input.min = Number(input.slider.min);
+  input.max = Number(input.slider.max);
+  for (const attr of ['min', 'max', 'step']) input.field[attr] = input.slider[attr];
+  values[key] = Number(input.slider.value);
+  showInField(key);
 
-const results = {
-  price: document.getElementById('out-price'),
-  delta: document.getElementById('out-delta'),
-  gamma: document.getElementById('out-gamma'),
-  theta: document.getElementById('out-theta'),
-  vega: document.getElementById('out-vega'),
-};
+  input.slider.addEventListener('input', () => {
+    values[key] = Number(input.slider.value);
+    showInField(key);
+    recompute();
+  });
 
-const typeCallBtn = document.getElementById('type-call');
-const typePutBtn = document.getElementById('type-put');
+  // While typing, the text is left alone. The model uses the number typed,
+  // held to the slider's range; empty or invalid text changes nothing.
+  input.field.addEventListener('input', () => {
+    const typed = input.field.valueAsNumber;
+    if (!Number.isFinite(typed)) return;
+    const inRange = Math.min(input.max, Math.max(input.min, typed));
+    values[key] = Number(inRange.toFixed(input.decimals));
+    input.slider.value = values[key];
+    recompute();
+  });
 
-let optionType = 'call'; // 'call' | 'put'
-
-function setOptionType(type) {
-  optionType = type;
-  typeCallBtn.setAttribute('aria-pressed', String(type === 'call'));
-  typePutBtn.setAttribute('aria-pressed', String(type === 'put'));
-  recompute();
+  // On blur or Enter, the text becomes the value actually in use.
+  input.field.addEventListener('blur', () => showInField(key));
+  input.field.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') showInField(key);
+  });
 }
 
-typeCallBtn.addEventListener('click', () => setOptionType('call'));
-typePutBtn.addEventListener('click', () => setOptionType('put'));
+function showInField(key) {
+  const { field, decimals, pad } = INPUTS[key];
+  field.value = pad ? values[key].toFixed(decimals) : String(values[key]);
+}
+
+const strategySelect = document.getElementById('strategy');
+const legsText = document.getElementById('strategy-legs');
+const widthControl = document.getElementById('width-control');
+const widthDollars = document.getElementById('width-dollars');
+
+strategySelect.addEventListener('change', recompute);
+
+/** Describes the legs, and shows Width only for strategies that use it. */
+function updateStrategyControls({ strategy, legs, K, width }) {
+  widthControl.hidden = !STRATEGIES[strategy].usesWidth;
+  widthDollars.textContent = `($${(K * width).toFixed(2)})`;
+  const text = legs
+    .map(({ type, qty, strike }) => {
+      const n = Math.abs(qty);
+      return `${qty > 0 ? 'buy' : 'sell'} ${n > 1 ? `${n} × ` : ''}$${strike.toFixed(2)} ${type}`;
+    })
+    .join(', ');
+  legsText.textContent = text[0].toUpperCase() + text.slice(1);
+}
+
+/** Current inputs in model units, plus the position's legs. */
+function readInputs() {
+  const inputs = {
+    strategy: strategySelect.value,
+    S: values.S,
+    K: values.K,
+    sigma: values.sigma / 100,
+    r: values.r / 100,
+    T: values.T,
+    width: values.width / 100,
+  };
+  inputs.legs = buildLegs(inputs.strategy, inputs);
+  return inputs;
+}
+
+/** Exposes each slider's position (0 to 1) to the CSS that draws its blue fill. */
+function updateSliderFills() {
+  for (const { slider, min, max } of Object.values(INPUTS)) {
+    slider.style.setProperty('--fill', (Number(slider.value) - min) / (max - min));
+  }
+}
 
 // --- Night mode. The saved choice is applied in index.html's <head>. ---
 
@@ -74,36 +126,8 @@ themeToggle.addEventListener('click', () => {
 });
 updateThemeToggle();
 
-/** Reads the five slider values, converting sigma/r from percent to decimal. */
-function readInputs() {
-  return {
-    S: Number(sliders.S.value),
-    K: Number(sliders.K.value),
-    sigma: Number(sliders.sigma.value) / 100,
-    r: Number(sliders.r.value) / 100,
-    T: Number(sliders.T.value),
-  };
-}
-
-function updateValueLabels(inputs) {
-  outs.S.textContent = inputs.S.toFixed(2);
-  outs.K.textContent = inputs.K.toFixed(2);
-  outs.sigma.textContent = sliders.sigma.value;
-  outs.r.textContent = (inputs.r * 100).toFixed(2);
-  outs.T.textContent = inputs.T.toFixed(3);
-}
-
-/** Exposes each slider's position (0 to 1) to the CSS that draws its blue fill. */
-function updateSliderFills() {
-  for (const slider of Object.values(sliders)) {
-    const min = Number(slider.min);
-    const max = Number(slider.max);
-    slider.style.setProperty('--fill', (Number(slider.value) - min) / (max - min));
-  }
-}
-
-// --- Shared metric evaluation, used by both the readouts panel and the
-// chart so they can never disagree about what "Theta" or "Vega" means. ---
+// --- Shared metric evaluation, used by both the readouts and the chart so
+// they can never disagree about what "Theta" or "Vega" means. ---
 
 const METRICS = {
   price: { label: 'Price', title: 'Stock Price vs Option Price', unit: '', decimals: 2, dollar: true },
@@ -113,28 +137,9 @@ const METRICS = {
   vega: { label: 'Vega', title: 'Stock Price vs Vega', unit: '/1% vol', decimals: 4, dollar: true },
 };
 
-/**
- * Value of `key` ('price'|'delta'|'gamma'|'theta'|'vega') at a given S,
- * for the currently selected option type, in display units (theta/day,
- * vega per 1 vol point -- see step 4).
- */
-function metricAt(key, S, { K, r, sigma, T }) {
-  switch (key) {
-    case 'price':
-      return optionType === 'call' ? priceCall(S, K, r, sigma, T) : pricePut(S, K, r, sigma, T);
-    case 'delta':
-      return optionType === 'call' ? deltaCall(S, K, r, sigma, T) : deltaPut(S, K, r, sigma, T);
-    case 'gamma':
-      return gamma(S, K, r, sigma, T);
-    case 'theta': {
-      const perYear = optionType === 'call' ? thetaCall(S, K, r, sigma, T) : thetaPut(S, K, r, sigma, T);
-      return perYear / 365;
-    }
-    case 'vega':
-      return vega(S, K, r, sigma, T) / 100;
-    default:
-      throw new Error(`unknown metric: ${key}`);
-  }
+/** Value of `key` for the current position at stock price S, in display units. */
+function metricAt(key, S, inputs) {
+  return positionMetric(key, S, inputs.legs, inputs);
 }
 
 function formatValue(key, value) {
@@ -148,11 +153,25 @@ function formatValue(key, value) {
   return dollar ? `${sign}$${text}` : `${sign}${text}`;
 }
 
+// --- Summary and Greeks rows. ---
+
+const costLabel = document.getElementById('cost-label');
+const results = {
+  price: document.getElementById('out-price'),
+  maxProfit: document.getElementById('out-max-profit'),
+  maxLoss: document.getElementById('out-max-loss'),
+  breakeven: document.getElementById('out-breakeven'),
+  delta: document.getElementById('out-delta'),
+  gamma: document.getElementById('out-gamma'),
+  theta: document.getElementById('out-theta'),
+  vega: document.getElementById('out-vega'),
+};
+
 /**
  * Sets a readout's text and, only when the displayed value actually
- * changes, briefly tags it `.is-updating` so the CSS color transition on
- * `.readout-row dd` has a real state change to animate -- a bare CSS
- * transition can't react to text content changing on its own.
+ * changes, briefly tags it `.is-updating` so the CSS color transition has a
+ * real state change to animate -- a bare CSS transition can't react to text
+ * content changing on its own.
  */
 function setReadout(el, text) {
   if (el.textContent === text) return;
@@ -164,63 +183,74 @@ function setReadout(el, text) {
 
 function recompute() {
   const inputs = readInputs();
-  updateValueLabels(inputs);
   updateSliderFills();
+  updateStrategyControls(inputs);
 
-  setReadout(results.price, formatValue('price', metricAt('price', inputs.S, inputs)));
-  setReadout(results.delta, formatValue('delta', metricAt('delta', inputs.S, inputs)));
-  setReadout(results.gamma, formatValue('gamma', metricAt('gamma', inputs.S, inputs)));
-  setReadout(results.theta, formatValue('theta', metricAt('theta', inputs.S, inputs)));
-  setReadout(results.vega, formatValue('vega', metricAt('vega', inputs.S, inputs)));
+  // A position that pays you to open it has a negative price: show it as a
+  // positive credit. Amounts that round to $0.00 stay a cost.
+  const cost = metricAt('price', inputs.S, inputs);
+  const isCredit = cost <= -0.005;
+  costLabel.textContent = isCredit ? 'Net credit' : 'Net cost';
+  setReadout(results.price, formatValue('price', isCredit ? -cost : cost));
 
-  status.textContent = `Live — ${optionType} @ S=${inputs.S.toFixed(2)}`;
+  inputs.payoff = payoffSummary(inputs.legs, cost);
+  const { maxProfit, maxLoss, breakevens } = inputs.payoff;
+  const money = (v) => (v === Infinity ? 'Unlimited' : formatValue('price', v));
+  setReadout(results.maxProfit, money(maxProfit));
+  setReadout(results.maxLoss, money(maxLoss));
+  setReadout(results.breakeven, breakevens.map(money).join(' / ') || 'None');
+
+  for (const key of ['delta', 'gamma', 'theta', 'vega']) {
+    setReadout(results[key], formatValue(key, metricAt(key, inputs.S, inputs)));
+  }
+
+  status.textContent = `Live — ${STRATEGIES[inputs.strategy].name.toLowerCase()} @ S=${inputs.S.toFixed(2)}`;
 
   renderChart(inputs);
 }
 
-for (const slider of Object.values(sliders)) {
-  slider.addEventListener('input', recompute);
-}
-
-// --- Chart: selected metric vs stock price, marker at current S. ---
+// --- Chart: selected metric vs stock price, marker at current S. For Price
+// it also shows the payoff at expiry and the breakevens. ---
 
 const chartMetricSelect = document.getElementById('chart-metric');
 const svg = document.getElementById('chart-svg');
 const svgNS = 'http://www.w3.org/2000/svg';
 const chartTitle = document.getElementById('chart-title');
 const chartDesc = document.getElementById('chart-desc');
+const chartLegend = document.getElementById('chart-legend');
 const gridlinesG = document.getElementById('chart-gridlines');
 const axesG = document.getElementById('chart-axes');
+const payoffPath = document.getElementById('chart-payoff');
 const linePath = document.getElementById('chart-line');
 const guideLine = document.getElementById('chart-guide');
 const markerDot = document.getElementById('chart-marker');
-const markerLabelBg = document.getElementById('chart-marker-label-bg');
 const markerLabel = document.getElementById('chart-marker-label');
 const crosshair = document.getElementById('chart-crosshair');
 const hoverDot = document.getElementById('chart-hover-dot');
 const tooltip = document.getElementById('chart-tooltip');
 const hoverValuesToggle = document.getElementById('hover-values');
-const tableHeader = document.getElementById('chart-table-metric-header');
+const tableHead = document.getElementById('chart-table-head');
 const tableBody = document.querySelector('#chart-table tbody');
 
-// height bumped from 300 to 450 (a baseline shape -- see the responsive
-// fill in style.css, which lets the chart grow beyond this on wide
-// screens). width is unchanged, so this doesn't affect the on-screen
-// size of any SVG label text -- that's governed by rendered width, not
-// height.
-const CHART = { marginLeft: 56, marginRight: 16, marginTop: 16, marginBottom: 30, width: 600, height: 450 };
+// The top margin holds the current value's label, clear of both lines. The
+// bottom holds two rows: axis ticks, then breakevens.
+const MARGIN = { left: 66, right: 16, top: 26, bottom: 44 };
 const N_SAMPLES = 121;
+const PAYOFF_LABEL = 'Payoff at expiry';
+
+// The chart is drawn in real pixels at whatever size CSS gives it.
+const chartSize = { width: 0, height: 0 };
 
 // Cached from the last render, so pointer/keyboard handlers don't have
-// to recompute the curve on every mousemove.
-let lastSamples = null; // { xs: number[], ys: number[], key, inputs }
+// to recompute the curve on every mousemove. `payoffs` is null for Greeks.
+let lastSamples = null; // { xs, ys, payoffs, key, inputs, xScale, yScale }
 
 function plotBounds() {
   return {
-    left: CHART.marginLeft,
-    right: CHART.width - CHART.marginRight,
-    top: CHART.marginTop,
-    bottom: CHART.height - CHART.marginBottom,
+    left: MARGIN.left,
+    right: chartSize.width - MARGIN.right,
+    top: MARGIN.top,
+    bottom: chartSize.height - MARGIN.bottom,
   };
 }
 
@@ -241,19 +271,69 @@ function clearChildren(el) {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 
-function svgText(x, y, content, extraClass = '') {
-  const t = document.createElementNS(svgNS, 'text');
-  t.setAttribute('x', x);
-  t.setAttribute('y', y);
-  t.setAttribute('class', `chart-axis-label ${extraClass}`.trim());
+function svgEl(name, attrs) {
+  const el = document.createElementNS(svgNS, name);
+  for (const [attr, value] of Object.entries(attrs)) el.setAttribute(attr, value);
+  return el;
+}
+
+/** Adds an axis label and returns it. */
+function addAxisLabel(x, y, content, anchor, extraClass = '') {
+  const t = svgEl('text', { x, y, 'text-anchor': anchor, class: `chart-axis-label ${extraClass}`.trim() });
   t.textContent = content;
+  axesG.appendChild(t);
   return t;
 }
 
+/** Diamonds on the x-axis, with labels below the ticks that never overlap or clip. */
+function drawBreakevens(breakevens, xScale, { left, right, bottom }) {
+  for (const b of breakevens) {
+    const x = xScale(b);
+    axesG.appendChild(svgEl('path', {
+      d: `M${x},${bottom - 6}L${x + 6},${bottom}L${x},${bottom + 6}L${x - 6},${bottom}Z`,
+      class: 'chart-breakeven-mark',
+    }));
+  }
+  const prefix = breakevens.length > 1 && right - left < 400 ? 'BE' : 'Breakeven';
+  const labels = breakevens.map((b) => {
+    const el = addAxisLabel(xScale(b), bottom + 37, `${prefix} ${formatValue('price', b)}`, 'middle', 'chart-breakeven-label');
+    return { el, x: xScale(b), half: el.getBBox().width / 2 };
+  });
+  // Breakevens are in ascending order. Push right off the previous label,
+  // then back left off the chart's edge.
+  const space = 12;
+  let edge = 0;
+  for (const label of labels) {
+    label.x = Math.max(label.x, edge + label.half);
+    edge = label.x + label.half + space;
+  }
+  edge = chartSize.width;
+  for (const label of labels.reverse()) {
+    label.x = Math.min(label.x, edge - label.half);
+    edge = label.x - label.half - space;
+    label.el.setAttribute('x', label.x);
+  }
+}
+
+function toPath(points, xScale, yScale) {
+  return points
+    .map(([s, v], i) => `${i === 0 ? 'M' : 'L'}${xScale(s).toFixed(2)},${yScale(v).toFixed(2)}`)
+    .join(' ');
+}
+
 function renderChart(inputs) {
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  chartSize.width = rect.width;
+  chartSize.height = rect.height;
+  svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+
   const key = chartMetricSelect.value;
   const { label, title, unit } = METRICS[key];
-  const { min: sMin, max: sMax } = stockPriceRange(inputs);
+  const { legs, payoff: { breakevens } } = inputs;
+  const showPayoff = key === 'price';
+  const strikes = legs.map((leg) => leg.strike);
+  const { min: sMin, max: sMax } = stockPriceRange({ ...inputs, strikes, breakevens });
 
   const xs = [];
   const ys = [];
@@ -262,10 +342,17 @@ function renderChart(inputs) {
     xs.push(s);
     ys.push(metricAt(key, s, inputs));
   }
+  const payoffs = showPayoff ? xs.map((s) => payoffAtExpiry(s, legs)) : null;
+  // The payoff only bends at the strikes, so these points draw it exactly.
+  const payoffPoints = showPayoff
+    ? [sMin, ...[...strikes].sort((a, b) => a - b), sMax].map((s) => [s, payoffAtExpiry(s, legs)])
+    : [];
 
-  let yMin = Math.min(...ys);
-  let yMax = Math.max(...ys);
-  if (yMin === yMax) {
+  const allYs = [...ys, ...payoffPoints.map(([, v]) => v)];
+  let yMin = Math.min(...allYs);
+  let yMax = Math.max(...allYs);
+  // Legs that cancel out can leave rounding noise rather than an exact tie.
+  if (yMax - yMin < 1e-9) {
     yMin -= 1;
     yMax += 1;
   } else {
@@ -274,15 +361,16 @@ function renderChart(inputs) {
     yMax += pad;
   }
 
-  const { left, right, top, bottom } = plotBounds();
+  const bounds = plotBounds();
+  const { left, right, top, bottom } = bounds;
   const xScale = (s) => left + ((s - sMin) / (sMax - sMin)) * (right - left);
   const yScale = (v) => bottom - ((v - yMin) / (yMax - yMin)) * (bottom - top);
 
-  lastSamples = { xs, ys, key, inputs, xScale, yScale, yMin, yMax };
+  lastSamples = { xs, ys, payoffs, key, inputs, xScale, yScale };
 
-  // Line path.
-  const d = xs.map((s, i) => `${i === 0 ? 'M' : 'L'}${xScale(s).toFixed(2)},${yScale(ys[i]).toFixed(2)}`).join(' ');
-  linePath.setAttribute('d', d);
+  linePath.setAttribute('d', toPath(xs.map((s, i) => [s, ys[i]]), xScale, yScale));
+  payoffPath.setAttribute('d', toPath(payoffPoints, xScale, yScale));
+  chartLegend.hidden = !showPayoff;
 
   // Gridlines + axis ticks (hairline, solid, recessive -- per the
   // dataviz skill's mark spec).
@@ -291,102 +379,83 @@ function renderChart(inputs) {
 
   for (const ytick of niceTicks(yMin, yMax)) {
     const y = yScale(ytick);
-    const gl = document.createElementNS(svgNS, 'line');
-    gl.setAttribute('x1', left);
-    gl.setAttribute('x2', right);
-    gl.setAttribute('y1', y);
-    gl.setAttribute('y2', y);
-    gl.setAttribute('class', 'chart-gridline');
-    gridlinesG.appendChild(gl);
-
-    const label = svgText(left - 8, y + 3, formatValue(key, ytick));
-    label.setAttribute('text-anchor', 'end');
-    axesG.appendChild(label);
+    gridlinesG.appendChild(svgEl('line', { x1: left, x2: right, y1: y, y2: y, class: 'chart-gridline' }));
+    addAxisLabel(left - 8, y + 4, formatValue(key, ytick), 'end');
   }
 
-  const xticks = niceTicks(sMin, sMax);
+  const xticks = niceTicks(sMin, sMax, right - left < 400 ? 2 : 4);
   const xDecimals = xticks.some((t) => Math.abs(t - Math.round(t)) > 1e-6) ? 2 : 0;
   for (const xtick of xticks) {
-    const t = svgText(xScale(xtick), bottom + 18, `$${xtick.toFixed(xDecimals)}`);
-    t.setAttribute('text-anchor', 'middle');
-    axesG.appendChild(t);
+    addAxisLabel(xScale(xtick), bottom + 19, `$${xtick.toFixed(xDecimals)}`, 'middle');
   }
 
-  const baseline = document.createElementNS(svgNS, 'line');
-  baseline.setAttribute('x1', left);
-  baseline.setAttribute('x2', right);
-  baseline.setAttribute('y1', bottom);
-  baseline.setAttribute('y2', bottom);
-  baseline.setAttribute('class', 'chart-axis-line');
-  axesG.appendChild(baseline);
+  axesG.appendChild(svgEl('line', { x1: left, x2: right, y1: bottom, y2: bottom, class: 'chart-axis-line' }));
+  if (showPayoff) drawBreakevens(breakevens, xScale, bounds);
 
-  // Marker + direct label at the current stock price -- the one point
-  // the whole app revolves around, so it earns the sparing direct label.
+  // Marker at the current stock price. Its value sits above the plot, joined
+  // by the guide line, so it can't cover either line.
   const curS = inputs.S;
   const curVal = metricAt(key, curS, inputs);
   const mx = xScale(curS);
-  const my = yScale(curVal);
 
   guideLine.setAttribute('x1', mx);
   guideLine.setAttribute('x2', mx);
   guideLine.setAttribute('y1', bottom);
-  guideLine.setAttribute('y2', my);
+  guideLine.setAttribute('y2', top - 6);
 
   markerDot.setAttribute('cx', mx);
-  markerDot.setAttribute('cy', my);
+  markerDot.setAttribute('cy', yScale(curVal));
 
-  // Flip the label to whichever side of the marker has room, so it never
-  // runs off the plot or sits on top of a steep stretch of the line.
-  const nearRightEdge = right - mx < 70;
-  const nearTopEdge = my - top < 20;
-  const labelX = nearRightEdge ? mx - 10 : mx + 10;
-  const labelY = nearTopEdge ? my + 20 : my - 10;
-  markerLabel.setAttribute('x', labelX);
-  markerLabel.setAttribute('y', labelY);
-  markerLabel.setAttribute('text-anchor', nearRightEdge ? 'end' : 'start');
   markerLabel.textContent = formatValue(key, curVal);
-
-  // A backing chip so the label stays legible over the line/gridlines
-  // underneath it, rather than letting the stroke show through the text.
-  const labelBox = markerLabel.getBBox();
-  markerLabelBg.setAttribute('x', labelBox.x - 4);
-  markerLabelBg.setAttribute('y', labelBox.y - 2);
-  markerLabelBg.setAttribute('width', labelBox.width + 8);
-  markerLabelBg.setAttribute('height', labelBox.height + 4);
+  const half = markerLabel.getBBox().width / 2;
+  markerLabel.setAttribute('x', Math.min(chartSize.width - half - 2, Math.max(half + 2, mx)));
+  markerLabel.setAttribute('y', top - 11);
 
   // Visible title (also the chart's accessible name) and description.
-  const typeLabel = optionType === 'call' ? 'call' : 'put';
-  chartTitle.textContent = title;
+  chartTitle.textContent = showPayoff && legs.length > 1 ? 'Stock Price vs Strategy Price' : title;
   chartDesc.textContent =
-    `${label} of the ${typeLabel} for stock prices from $${sMin.toFixed(2)} to $${sMax.toFixed(2)}. ` +
-    `At the current stock price of $${curS.toFixed(2)}, ${label.toLowerCase()} is ${formatValue(key, curVal)}${unit}.`;
+    `${label} of the ${STRATEGIES[inputs.strategy].name.toLowerCase()} for stock prices from $${sMin.toFixed(2)} to $${sMax.toFixed(2)}. ` +
+    `At the current stock price of $${curS.toFixed(2)}, ${label.toLowerCase()} is ${formatValue(key, curVal)}${unit}.` +
+    (showPayoff ? ` A dashed line shows the payoff at expiry. Breakeven: ${results.breakeven.textContent}.` : '');
 
-  tableHeader.textContent = `${label}${unit ? ' (' + unit.replace('/', 'per ') + ')' : ''}`;
-  renderTable(key, xs, ys, curS);
+  renderTable(label + (unit ? ` (${unit.replace('/', 'per ')})` : ''));
 
   // Hide any stale hover state from before this render.
   hideCrosshair();
 }
 
-function renderTable(key, xs, ys, curS) {
-  clearChildren(tableBody);
+function tableRow(tag, cells) {
+  return cells.map((text) => {
+    const cell = document.createElement(tag);
+    cell.textContent = text;
+    return cell;
+  });
+}
+
+function renderTable(valueHeader) {
+  const { xs, ys, payoffs, key, inputs } = lastSamples;
+  tableHead.replaceChildren(
+    ...tableRow('th', ['Stock price (S)', valueHeader, ...(payoffs ? [PAYOFF_LABEL] : [])]),
+  );
+
   const rowCount = 13;
   const rows = [];
   for (let i = 0; i < rowCount; i++) {
     const idx = Math.round((i * (xs.length - 1)) / (rowCount - 1));
     rows.push({ s: xs[idx], v: ys[idx], isCurrent: false });
   }
-  rows.push({ s: curS, v: metricAt(key, curS, lastSamples.inputs), isCurrent: true });
+  rows.push({ s: inputs.S, v: metricAt(key, inputs.S, inputs), isCurrent: true });
   rows.sort((a, b) => a.s - b.s);
 
-  for (const row of rows) {
+  clearChildren(tableBody);
+  for (const { s, v, isCurrent } of rows) {
     const tr = document.createElement('tr');
-    if (row.isCurrent) tr.classList.add('current-row');
-    const tdS = document.createElement('td');
-    tdS.textContent = `$${row.s.toFixed(2)}${row.isCurrent ? ' (current)' : ''}`;
-    const tdV = document.createElement('td');
-    tdV.textContent = formatValue(key, row.v);
-    tr.append(tdS, tdV);
+    if (isCurrent) tr.classList.add('current-row');
+    tr.append(...tableRow('td', [
+      `$${s.toFixed(2)}${isCurrent ? ' (current)' : ''}`,
+      formatValue(key, v),
+      ...(payoffs ? [formatValue('price', payoffAtExpiry(s, inputs.legs))] : []),
+    ]));
     tableBody.appendChild(tr);
   }
 }
@@ -397,32 +466,29 @@ function hideCrosshair() {
   tooltip.setAttribute('hidden', '');
 }
 
-function showCrosshairAt(clientX) {
-  if (!lastSamples) return;
-  const { xs, ys, key, xScale, yScale } = lastSamples;
-  const rect = svg.getBoundingClientRect();
-  const scaleX = CHART.width / rect.width;
-  // Kept separate from scaleX: the chart now fills its card responsively
-  // (preserveAspectRatio="none" on desktop widths), so rendered width and
-  // height no longer scale uniformly -- reusing scaleX for a Y-space
-  // conversion would misplace the tooltip vertically whenever the card's
-  // aspect ratio differs from the viewBox's 600:450.
-  const scaleY = CHART.height / rect.height;
-  const xInViewBox = (clientX - rect.left) * scaleX;
+function tooltipRow(label, value) {
+  const row = document.createElement('div');
+  for (const [className, text] of [['tt-label', label], ['tt-value', value]]) {
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = text;
+    row.append(span);
+  }
+  return row;
+}
 
-  // Snap to the nearest sampled S.
-  const { left, right } = plotBounds();
-  const frac = Math.min(1, Math.max(0, (xInViewBox - left) / (right - left)));
-  const idx = Math.round(frac * (xs.length - 1));
-
+/** Shows the crosshair, dot and value box for sample number `idx`. */
+function showCrosshair(idx) {
+  const { xs, ys, payoffs, key, xScale, yScale } = lastSamples;
+  const { top, bottom } = plotBounds();
   const x = xScale(xs[idx]);
   const y = yScale(ys[idx]);
 
   crosshair.removeAttribute('hidden');
   crosshair.setAttribute('x1', x);
   crosshair.setAttribute('x2', x);
-  crosshair.setAttribute('y1', plotBounds().top);
-  crosshair.setAttribute('y2', plotBounds().bottom);
+  crosshair.setAttribute('y1', top);
+  crosshair.setAttribute('y2', bottom);
 
   hoverDot.removeAttribute('hidden');
   hoverDot.setAttribute('cx', x);
@@ -431,125 +497,63 @@ function showCrosshairAt(clientX) {
   // The toggle hides only the value box; the crosshair and dot stay.
   if (!hoverValuesToggle.checked) {
     tooltip.setAttribute('hidden', '');
-    return idx;
+    return;
   }
 
+  tooltip.replaceChildren(
+    tooltipRow('S', `$${xs[idx].toFixed(2)}`),
+    tooltipRow(METRICS[key].label, formatValue(key, ys[idx])),
+    ...(payoffs ? [tooltipRow(PAYOFF_LABEL, formatValue('price', payoffs[idx]))] : []),
+  );
   tooltip.removeAttribute('hidden');
-  clearChildren(tooltip);
-  const rowS = document.createElement('div');
-  const labelS = document.createElement('span');
-  labelS.className = 'tt-label';
-  labelS.textContent = 'S';
-  const valueS = document.createElement('span');
-  valueS.className = 'tt-value';
-  valueS.textContent = `$${xs[idx].toFixed(2)}`;
-  rowS.append(labelS, valueS);
 
-  const rowV = document.createElement('div');
-  const labelV = document.createElement('span');
-  labelV.className = 'tt-label';
-  labelV.textContent = METRICS[key].label;
-  const valueV = document.createElement('span');
-  valueV.className = 'tt-value';
-  valueV.textContent = formatValue(key, ys[idx]);
-  rowV.append(labelV, valueV);
-
-  tooltip.append(rowS, rowV);
-
-  // Position the tooltip in CSS pixels, relative to the chart container.
-  const containerRect = svg.parentElement.getBoundingClientRect();
-  const pxX = rect.left - containerRect.left + x / scaleX;
-  const pxY = rect.top - containerRect.top + y / scaleY;
-  tooltip.style.left = `${pxX}px`;
-  tooltip.style.top = `${pxY}px`;
-
-  return idx;
+  // Above the dot, or below it if there's no room; never past the chart's
+  // sides, which would make narrow screens scroll sideways.
+  const { offsetWidth: w, offsetHeight: h } = tooltip;
+  const gap = 12;
+  tooltip.style.left = `${Math.max(0, Math.min(chartSize.width - w, x - w / 2))}px`;
+  tooltip.style.top = `${y - h - gap >= 0 ? y - h - gap : y + gap}px`;
 }
 
-svg.addEventListener('pointermove', (e) => showCrosshairAt(e.clientX));
+svg.addEventListener('pointermove', (e) => {
+  if (!lastSamples) return;
+  const { left, right } = plotBounds();
+  const x = e.clientX - svg.getBoundingClientRect().left;
+  const frac = Math.min(1, Math.max(0, (x - left) / (right - left)));
+  showCrosshair(Math.round(frac * (N_SAMPLES - 1)));
+});
 svg.addEventListener('pointerleave', hideCrosshair);
 
 // Keyboard equivalent: focus the chart, then use Left/Right to move the
 // crosshair across samples -- same tooltip content as hover, per the
 // dataviz skill's "same details on keyboard focus as on hover" rule.
-let focusedIndex = null;
+let focusedIndex = 0;
 svg.addEventListener('focus', () => {
   if (!lastSamples) return;
   const { xs, inputs } = lastSamples;
-  const last = xs.length - 1;
+  const last = N_SAMPLES - 1;
   focusedIndex = Math.round(((inputs.S - xs[0]) / (xs[last] - xs[0])) * last);
-  showFocusedTooltip();
+  showCrosshair(focusedIndex);
 });
 svg.addEventListener('blur', hideCrosshair);
 svg.addEventListener('keydown', (e) => {
   if (!lastSamples) return;
-  if (e.key === 'ArrowLeft') {
-    focusedIndex = Math.max(0, (focusedIndex ?? 0) - 1);
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const next = focusedIndex + (e.key === 'ArrowLeft' ? -1 : 1);
+    focusedIndex = Math.min(N_SAMPLES - 1, Math.max(0, next));
     e.preventDefault();
-    showFocusedTooltip();
-  } else if (e.key === 'ArrowRight') {
-    focusedIndex = Math.min(lastSamples.xs.length - 1, (focusedIndex ?? 0) + 1);
-    e.preventDefault();
-    showFocusedTooltip();
+    showCrosshair(focusedIndex);
   } else if (e.key === 'Escape') {
     hideCrosshair();
   }
 });
 
-function showFocusedTooltip() {
-  if (!lastSamples || focusedIndex === null) return;
-  const { xScale, xs } = lastSamples;
-  const rect = svg.getBoundingClientRect();
-  const scaleX = CHART.width / rect.width;
-  const clientX = rect.left + xScale(xs[focusedIndex]) / scaleX;
-  showCrosshairAt(clientX);
-}
-
 chartMetricSelect.addEventListener('change', recompute);
 
-// --- Keep the chart column's height pinned to the left column's. ---
-//
-// CSS alone can't do this reliably: SVG has its own intrinsic aspect
-// ratio (from its viewBox) that browsers fall back to while resolving a
-// percentage height against an as-yet-undetermined ancestor -- which
-// happens during the grid's own "auto" row-sizing pass, before stretch
-// is even resolved. That fallback scales with the chart column's own
-// (viewport-dependent) width, so a CSS-only approach inflates the grid
-// row more at wider screens, stretching the left column along with it
-// instead of the other way around. Measuring the real rendered heights
-// and setting the row tracks to explicit pixel values removes the
-// ambiguity entirely -- #chart-panel's existing flex-fill (see
-// style.css) then reliably matches whatever height those two explicit
-// rows add up to, at any viewport width.
-const mainEl = document.querySelector('main');
-const twoColumnQuery = window.matchMedia('(min-width: 761px)');
+recompute();
 
-function syncGridRows() {
-  if (!twoColumnQuery.matches) {
-    mainEl.style.removeProperty('grid-template-rows');
-    mainEl.style.removeProperty('align-items');
-    return;
-  }
-  // Measure each panel's natural (un-stretched) height first. Reading
-  // offsetHeight *without* this would just report whatever height the
-  // previous stretch/auto-sizing pass already produced -- including the
-  // inflated one this function exists to correct -- silently copying
-  // the bug forward instead of fixing it. align-items:start (items
-  // aligned to the row's start, not stretched to fill it) doesn't
-  // change how tall each item's own box naturally is, only where it
-  // sits -- so this gives the real number.
-  mainEl.style.alignItems = 'start';
-  const controlsH = document.getElementById('controls').offsetHeight;
-  const resultsH = document.getElementById('results').offsetHeight;
-  mainEl.style.removeProperty('align-items');
-  mainEl.style.gridTemplateRows = `${controlsH}px ${resultsH}px`;
-}
-
-window.addEventListener('resize', syncGridRows);
-twoColumnQuery.addEventListener('change', syncGridRows);
-// Inter can swap in after first paint and change text metrics/heights;
-// re-sync once it's actually loaded, not just on initial layout.
-if (document.fonts) document.fonts.ready.then(syncGridRows);
-
-setOptionType('call'); // also triggers the first recompute
-syncGridRows();
+// Redraw when the chart's own size changes (window resize, rotation).
+new ResizeObserver(() => {
+  const { width, height } = svg.getBoundingClientRect();
+  if (width !== chartSize.width || height !== chartSize.height) recompute();
+}).observe(svg);

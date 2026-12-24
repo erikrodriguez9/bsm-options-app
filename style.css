@@ -12,7 +12,7 @@
      (the dot over the "i"). Used here as navy for headings/ink-on-fill
      and cyan for interactive accents, over IE's white-card-on-light-grey
      look rather than this app's original dark theme. */
-  --bg: #f4f6fa;
+  --bg: #e9edf4; /* dark enough for white cards to stand out without outlines */
   --panel: #ffffff;
   --border: #c7cfda;
   --text: #1a2744;
@@ -31,9 +31,6 @@
   --chart-series-1: #0097dc;
   --chart-grid: #e3e8ef;
 
-  --price-card-bg: linear-gradient(135deg, rgba(0, 151, 220, 0.08), rgba(0, 51, 141, 0.05));
-  --price-card-border: rgba(0, 51, 141, 0.12);
-  --panel-shadow: 0 1px 3px rgba(26, 39, 68, 0.08);
   --tooltip-shadow: 0 2px 8px rgba(26, 39, 68, 0.15);
 
   /* Spacing scale -- applied to the major gaps/padding below, not a full
@@ -61,9 +58,6 @@
   --navy: #9ccbff;
   --on-navy: #0a1222;
   --chart-grid: #243352;
-  --price-card-bg: linear-gradient(135deg, rgba(0, 151, 220, 0.22), rgba(0, 151, 220, 0.08));
-  --price-card-border: rgba(156, 203, 255, 0.22);
-  --panel-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   --tooltip-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
@@ -116,59 +110,34 @@ h1 {
 main {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: minmax(300px, 380px) 1fr;
-  grid-template-areas:
-    "controls chart"
-    "results  chart";
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
 }
 
-#controls { grid-area: controls; }
-#results { grid-area: results; }
-#chart-panel { grid-area: chart; }
+#results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
 
 @media (max-width: 760px) {
-  main {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "controls"
-      "results"
-      "chart";
-  }
+  main { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* Cards are separated from the page by background shade only. */
 .panel {
   background: var(--panel);
-  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.875rem;
-  box-shadow: var(--panel-shadow);
 }
 
 .panel h2 {
   margin: 0 0 var(--space-2);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   font-size: 0.78rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.09em;
   color: var(--muted);
-}
-
-.panel h2::before {
-  content: "";
-  display: inline-block;
-  width: 3px;
-  height: 0.9em;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.placeholder {
-  margin: 0;
-  color: var(--muted);
-  font-style: italic;
 }
 
 footer {
@@ -178,33 +147,13 @@ footer {
   font-size: 0.8rem;
 }
 
-/* --- Call/put toggle --- */
+/* --- Inputs --- */
 
-.type-toggle {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: var(--space-2);
-}
-
-.toggle-btn {
-  flex: 1;
-  padding: 0.4rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
+#strategy-legs {
+  margin: 0;
   color: var(--muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  font-size: 0.85rem;
 }
-
-.toggle-btn[aria-pressed="true"] {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--on-navy);
-}
-
-/* --- Slider controls --- */
 
 .control { margin-bottom: var(--space-2); }
 .control:last-child { margin-bottom: 0; }
@@ -222,7 +171,31 @@ footer {
 .control-value {
   font-family: var(--mono);
   color: var(--navy);
+  white-space: nowrap;
 }
+
+/* The shaded box shows that the number can be typed over. */
+input[type="number"] {
+  width: 4.6em;
+  padding: 0 0.3em;
+  border: none;
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  box-shadow: none; /* Firefox outlines values that are off the slider's step */
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"]:focus-visible { outline: 2px solid var(--accent); }
 
 /* Track and thumb are fully custom so their sizes are known in every
    browser. --fill (0 to 1) is set per slider by updateSliderFills() in
@@ -271,69 +244,43 @@ input[type="range"]::-moz-range-thumb {
   opacity: 1;
 }
 
-/* --- Price & Greeks readouts --- */
+/* --- Summary and Greeks rows --- */
 
-.readouts {
+.stats {
   margin: 0;
   display: grid;
-  gap: 0.4rem;
+  /* Wider last column: two breakevens need the room. */
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr);
+  gap: var(--space-2) var(--space-4);
 }
 
-.readout-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--border);
-}
-
-.readout-row:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.readout-row dt {
+.stats dt {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.8rem;
 }
 
-.readout-row .unit {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
+.stats .unit { font-size: 0.75rem; }
 
-.readout-row dd {
+.stats dd {
   margin: 0;
   font-family: var(--mono);
   font-size: 1rem;
-  transition: color 150ms ease, background-color 150ms ease;
+  white-space: nowrap;
+  transition: color 150ms ease;
 }
 
-.readout-row dd.is-updating {
-  color: var(--accent);
-}
-
-.price-row {
-  background: var(--price-card-bg);
-  border: 1px solid var(--price-card-border);
-  border-radius: 8px;
-  padding: var(--space-2) var(--space-4);
-}
-
-.price-row dt {
-  color: var(--navy);
-  font-weight: 600;
-}
-
-.price-row dd {
-  font-size: 1.75rem;
+.summary dd {
+  font-size: 1.15rem;
   font-weight: 700;
   color: var(--navy);
 }
 
-.price-row dd.is-updating {
-  color: var(--accent);
+@media (max-width: 1100px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #out-breakeven { white-space: normal; }
 }
+
+.stats dd.is-updating { color: var(--accent); }
 
 /* --- Chart panel --- */
 
@@ -370,59 +317,55 @@ input[type="range"]::-moz-range-thumb {
   accent-color: var(--accent);
 }
 
-.chart-controls select {
+.chart-controls select,
+#strategy {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 0.3rem 0.5rem;
   font: inherit;
+  font-size: 0.85rem;
 }
 
 .chart-wrap {
   position: relative;
 }
 
+/* app.js draws at the chart's real pixel size, so text is never stretched.
+   26.5rem is the height of everything above and below it (header, summary,
+   chart controls, Greeks, footer), so the whole page fits on one screen. */
 #chart-svg {
   width: 100%;
-  aspect-ratio: 600 / 450;
+  height: clamp(220px, calc(100vh - 26.5rem), 480px);
   display: block;
   touch-action: pan-y;
 }
 
-/* On wide-enough screens, #chart-panel is a flex column so the chart can
-   grow to fill the card's full stretched height (matching the combined
-   height of the stacked Inputs + Price & Greeks column) instead of being
-   capped at its own 600:450 aspect ratio, which only looks proportionate
-   at one specific width. preserveAspectRatio="none" on the svg element
-   (see index.html) lets it stretch to fill non-uniformly; below this
-   breakpoint (single-column layout) the base aspect-ratio rule above is
-   all that applies, so the chart keeps its normal fixed shape.
-
-   The grid row heights themselves are set explicitly in pixels by
-   app.js (syncGridRows), not left as `auto` -- SVG has its own native
-   intrinsic aspect ratio from its viewBox, independent of any CSS
-   aspect-ratio property, which browsers fall back to while resolving a
-   percentage height against an as-yet-undetermined ancestor (true
-   during the grid's own auto-sizing pass, before stretch applies). That
-   fallback scales with the chart column's own (viewport-dependent)
-   width, inflating the row -- and therefore the left column -- more at
-   wider screens. Explicit row heights remove the ambiguity entirely. */
-@media (min-width: 761px) {
-  #chart-panel {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .chart-wrap {
-    flex: 1;
-    min-height: 0;
-  }
-
-  #chart-svg {
-    height: 100%;
-  }
+@media (max-width: 760px) {
+  #chart-svg { height: 300px; }
 }
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* Keeps its space when a Greek is plotted, so the chart doesn't jump. */
+.chart-legend[hidden] { visibility: hidden; display: flex; }
+
+.key {
+  display: inline-block;
+  width: 1.4rem;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+  border-top: 2px solid var(--chart-series-1);
+}
+
+.key-payoff { border-top: 2px dashed var(--muted); }
 
 #chart-svg:focus-visible {
   outline: 2px solid var(--accent);
@@ -431,7 +374,7 @@ input[type="range"]::-moz-range-thumb {
 
 .chart-axis-label {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--mono);
 }
 
@@ -443,6 +386,24 @@ input[type="range"]::-moz-range-thumb {
 .chart-axis-line {
   stroke: var(--border);
   stroke-width: 1;
+}
+
+#chart-payoff {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linejoin: round;
+}
+
+.chart-breakeven-mark {
+  fill: var(--navy);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+
+.chart-breakeven-label {
+  fill: var(--navy);
+  font-weight: 600;
 }
 
 #chart-line {
@@ -464,14 +425,9 @@ input[type="range"]::-moz-range-thumb {
   stroke-width: 2;
 }
 
-#chart-marker-label-bg {
-  fill: var(--panel);
-  fill-opacity: 0.9;
-}
-
 #chart-marker-label {
   fill: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   font-family: var(--mono);
 }
@@ -502,7 +458,6 @@ input[type="range"]::-moz-range-thumb {
   font-size: 0.8rem;
   white-space: nowrap;
   box-shadow: var(--tooltip-shadow);
-  transform: translate(-50%, -115%);
 }
 
 .chart-tooltip .tt-value {

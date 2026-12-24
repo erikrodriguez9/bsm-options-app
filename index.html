@@ -28,15 +28,35 @@
     <section id="controls" class="panel">
       <h2>Inputs</h2>
 
-      <div class="type-toggle" role="group" aria-label="Option type">
-        <button type="button" id="type-call" class="toggle-btn" aria-pressed="true">Call</button>
-        <button type="button" id="type-put" class="toggle-btn" aria-pressed="false">Put</button>
+      <div class="control">
+        <div class="control-label">
+          <label for="strategy">Strategy</label>
+          <select id="strategy">
+            <option value="longCall" selected>Long call</option>
+            <option value="longPut">Long put</option>
+            <option value="bullCall">Bull call spread</option>
+            <option value="bearPut">Bear put spread</option>
+            <option value="straddle">Straddle</option>
+            <option value="strangle">Strangle</option>
+            <option value="butterfly">Butterfly</option>
+            <option value="ironCondor">Iron condor</option>
+          </select>
+        </div>
+        <p id="strategy-legs">Buy $40.00 call</p>
+      </div>
+
+      <div class="control" id="width-control" hidden>
+        <div class="control-label">
+          <label for="width">Width</label>
+          <span class="control-value"><input type="number" id="width-field" aria-label="Width, percent of strike">% <span id="width-dollars">($4.00)</span></span>
+        </div>
+        <input type="range" id="width" min="1" max="40" step="1" value="10">
       </div>
 
       <div class="control">
         <div class="control-label">
           <label for="S">Stock price (S)</label>
-          <span class="control-value">$<span id="S-out">42.00</span></span>
+          <span class="control-value">$<input type="number" id="S-field" aria-label="Stock price, dollars"></span>
         </div>
         <input type="range" id="S" min="1" max="200" step="0.5" value="42">
       </div>
@@ -44,7 +64,7 @@
       <div class="control">
         <div class="control-label">
           <label for="K">Strike (K)</label>
-          <span class="control-value">$<span id="K-out">40.00</span></span>
+          <span class="control-value">$<input type="number" id="K-field" aria-label="Strike, dollars"></span>
         </div>
         <input type="range" id="K" min="1" max="200" step="0.5" value="40">
       </div>
@@ -52,7 +72,7 @@
       <div class="control">
         <div class="control-label">
           <label for="sigma">Volatility (&sigma;)</label>
-          <span class="control-value"><span id="sigma-out">20</span>%</span>
+          <span class="control-value"><input type="number" id="sigma-field" aria-label="Volatility, percent">%</span>
         </div>
         <input type="range" id="sigma" min="0" max="150" step="1" value="20">
       </div>
@@ -60,7 +80,7 @@
       <div class="control">
         <div class="control-label">
           <label for="r">Risk-free rate (r)</label>
-          <span class="control-value"><span id="r-out">10.00</span>%</span>
+          <span class="control-value"><input type="number" id="r-field" aria-label="Risk-free rate, percent">%</span>
         </div>
         <input type="range" id="r" min="-5" max="20" step="0.25" value="10">
       </div>
@@ -68,82 +88,79 @@
       <div class="control">
         <div class="control-label">
           <label for="T">Time to expiry (T)</label>
-          <span class="control-value"><span id="T-out">0.500</span> yr</span>
+          <span class="control-value"><input type="number" id="T-field" aria-label="Time to expiry, years"> yr</span>
         </div>
         <input type="range" id="T" min="0" max="5" step="0.01" value="0.5">
       </div>
     </section>
 
-    <section id="results" class="panel">
-      <h2>Price &amp; Greeks</h2>
-      <dl class="readouts">
-        <div class="readout-row price-row">
-          <dt>Price</dt>
-          <dd id="out-price">&mdash;</dd>
-        </div>
-        <div class="readout-row">
-          <dt>Delta</dt>
-          <dd id="out-delta">&mdash;</dd>
-        </div>
-        <div class="readout-row">
-          <dt>Gamma</dt>
-          <dd id="out-gamma">&mdash;</dd>
-        </div>
-        <div class="readout-row">
-          <dt>Theta <span class="unit">/ day</span></dt>
-          <dd id="out-theta">&mdash;</dd>
-        </div>
-        <div class="readout-row">
-          <dt>Vega <span class="unit">/ 1% vol</span></dt>
-          <dd id="out-vega">&mdash;</dd>
-        </div>
-      </dl>
-    </section>
+    <div id="results">
+      <section class="panel" aria-label="Cost, profit and loss">
+        <dl class="stats summary">
+          <div><dt id="cost-label">Net cost</dt><dd id="out-price">&mdash;</dd></div>
+          <div><dt>Max profit</dt><dd id="out-max-profit">&mdash;</dd></div>
+          <div><dt>Max loss</dt><dd id="out-max-loss">&mdash;</dd></div>
+          <div><dt>Breakeven</dt><dd id="out-breakeven">&mdash;</dd></div>
+        </dl>
+      </section>
 
-    <section id="chart-panel" class="panel">
-      <div class="chart-head">
-        <h2 id="chart-title">Stock Price vs Option Price</h2>
-        <div class="chart-controls">
-          <label class="hover-toggle"><input type="checkbox" id="hover-values" checked> Show values on hover</label>
-          <label for="chart-metric">Plot</label>
-          <select id="chart-metric">
-            <option value="price" selected>Price</option>
-            <option value="delta">Delta</option>
-            <option value="gamma">Gamma</option>
-            <option value="theta">Theta ($/day)</option>
-            <option value="vega">Vega ($/1% vol)</option>
-          </select>
+      <section id="chart-panel" class="panel">
+        <div class="chart-head">
+          <h2 id="chart-title">Stock Price vs Option Price</h2>
+          <div class="chart-controls">
+            <label class="hover-toggle"><input type="checkbox" id="hover-values" checked> Show values on hover</label>
+            <label for="chart-metric">Plot</label>
+            <select id="chart-metric">
+              <option value="price" selected>Price</option>
+              <option value="delta">Delta</option>
+              <option value="gamma">Gamma</option>
+              <option value="theta">Theta ($/day)</option>
+              <option value="vega">Vega ($/1% vol)</option>
+            </select>
+          </div>
         </div>
-      </div>
 
-      <div class="chart-wrap">
-        <svg id="chart-svg" viewBox="0 0 600 450" preserveAspectRatio="none" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc" tabindex="0">
-          <desc id="chart-desc">Line chart of the selected value against stock price, with a marker at the current stock price.</desc>
-          <g id="chart-gridlines"></g>
-          <g id="chart-axes"></g>
-          <path id="chart-line" fill="none"></path>
-          <line id="chart-guide"></line>
-          <circle id="chart-marker" r="5"></circle>
-          <rect id="chart-marker-label-bg" rx="3"></rect>
-          <text id="chart-marker-label"></text>
-          <line id="chart-crosshair" hidden></line>
-          <circle id="chart-hover-dot" r="4" hidden></circle>
-        </svg>
-        <div id="chart-tooltip" class="chart-tooltip" hidden></div>
-      </div>
-
-      <details class="chart-table-toggle">
-        <summary>Show data table</summary>
-        <div class="table-scroll">
-          <table id="chart-table">
-            <thead>
-              <tr><th>Stock price (S)</th><th id="chart-table-metric-header">Price</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div id="chart-legend" class="chart-legend">
+          <span><i class="key key-today"></i>Value today</span>
+          <span><i class="key key-payoff"></i>Payoff at expiry</span>
         </div>
-      </details>
-    </section>
+
+        <div class="chart-wrap">
+          <svg id="chart-svg" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc" tabindex="0">
+            <desc id="chart-desc">Line chart of the selected value against stock price, with a marker at the current stock price.</desc>
+            <g id="chart-gridlines"></g>
+            <g id="chart-axes"></g>
+            <line id="chart-guide"></line>
+            <path id="chart-payoff" fill="none"></path>
+            <path id="chart-line" fill="none"></path>
+            <circle id="chart-marker" r="5"></circle>
+            <text id="chart-marker-label" text-anchor="middle"></text>
+            <line id="chart-crosshair" hidden></line>
+            <circle id="chart-hover-dot" r="4" hidden></circle>
+          </svg>
+          <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+        </div>
+
+        <details class="chart-table-toggle">
+          <summary>Show data table</summary>
+          <div class="table-scroll">
+            <table id="chart-table">
+              <thead><tr id="chart-table-head"></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel" aria-label="Greeks">
+        <dl class="stats">
+          <div><dt>Delta</dt><dd id="out-delta">&mdash;</dd></div>
+          <div><dt>Gamma</dt><dd id="out-gamma">&mdash;</dd></div>
+          <div><dt>Theta <span class="unit">/ day</span></dt><dd id="out-theta">&mdash;</dd></div>
+          <div><dt>Vega <span class="unit">/ 1% vol</span></dt><dd id="out-vega">&mdash;</dd></div>
+        </dl>
+      </section>
+    </div>
   </main>
 
   <footer>

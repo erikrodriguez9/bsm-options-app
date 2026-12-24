@@ -10,15 +10,20 @@ no dependencies — just static files served by GitHub Pages.
 
 ## What it does
 
-- Prices European calls and puts with the Black-Scholes-Merton formula
-  (no dividends).
-- Computes delta, gamma, theta, and vega, and updates all of it live as you
-  move any slider or toggle between call and put.
+- Prices European options with the Black-Scholes-Merton formula (no
+  dividends), alone or as a strategy: long call, long put, bull call and bear
+  put spreads, straddle, strangle, butterfly and iron condor. The strike sets
+  the center and Width (as a % of the strike) sets the other strikes.
+- Shows net cost (or credit), maximum profit, maximum loss and breakevens at
+  expiry, ignoring interest on the premium.
+- Computes delta, gamma, theta, and vega for the whole position. Everything
+  updates live as you drag a slider or type a value.
 - Theta is shown **per calendar day** and vega **per 1 percentage point of
   volatility** — the conventions traders actually use, rather than the raw
   per-year / per-100-points units the formulas naturally produce.
 - Charts the price (or any Greek) against stock price, with a marker at the
-  current spot price. Both axes rescale to fit the current inputs.
+  current spot price. The price chart also shows the payoff at expiry and
+  marks each breakeven. Both axes rescale to fit the current inputs.
 - Hover the chart for a crosshair + tooltip, or tab to it and use the arrow
   keys — same information either way. "Show values on hover" switches the
   tooltip off. A collapsible data table underneath covers the
@@ -36,8 +41,10 @@ style.css       All styling, day and night (IE University's brand
                 colors — see below)
 bsm.js          Pure math: normal CDF, d1/d2, pricing, and Greeks.
                 No DOM, no state — just functions in, numbers out.
+position.js     Strategies: builds a position's legs, totals their price and
+                Greeks using bsm.js, and works out payoff and breakevens.
 chart-range.js  Picks the stock-price range for the chart's x-axis.
-app.js          Wires the DOM (sliders, toggles, chart) to the above.
+app.js          Wires the DOM (inputs, readouts, chart) to the above.
 test/           node:test suite — run with `npm test`
 ```
 
@@ -87,7 +94,7 @@ colorblind-safety targets rather than chosen by eye.
 
 ## Out of scope (for now)
 
-Payoff diagrams, spreads, implied volatility, Monte Carlo pricing, and
+Implied volatility, Monte Carlo pricing, and
 dividends. A planned next feature is a toggle that explains each input and
 output in plain language — short definitions with illustrations, like a
 study-guide/flashcard mode for anyone learning the model.
