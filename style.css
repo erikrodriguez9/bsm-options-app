@@ -177,26 +177,51 @@ footer {
   color: var(--navy);
 }
 
+/* Track and thumb are fully custom so their sizes are known in every
+   browser. --fill (0 to 1) is set per slider by updateSliderFills() in
+   app.js; the blue fill ends at the thumb's center, underneath it. */
 input[type="range"] {
+  --thumb: 16px;
+  --track: 4px;
+  --fill-end: calc(var(--thumb) / 2 + var(--fill, 0) * (100% - var(--thumb)));
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--accent);
+  height: var(--thumb);
   background: transparent;
 }
 
-/* Chrome's native unfilled range track defaults to a dark neutral
-   regardless of color-scheme -- override it explicitly so it reads as
-   part of this light theme. accent-color above still colors the thumb
-   and (in Chromium/Firefox) the filled portion before it. */
 input[type="range"]::-webkit-slider-runnable-track {
-  background: var(--border);
-  height: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill-end), var(--border) var(--fill-end));
+  height: var(--track);
   border-radius: 2px;
 }
 
 input[type="range"]::-moz-range-track {
-  background: var(--border);
-  height: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill-end), var(--border) var(--fill-end));
+  height: var(--track);
   border-radius: 2px;
+}
+
+/* Solid, fully opaque thumb: the track never shows through it. */
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  /* WebKit/Blink align the thumb to the track's top edge; center it. */
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 1;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 1;
 }
 
 /* --- Price & Greeks readouts --- */
@@ -390,6 +415,10 @@ input[type="range"]::-moz-range-track {
   font-weight: 600;
   font-family: var(--mono);
 }
+
+/* The browser's built-in [hidden] rule only covers HTML elements, so SVG
+   ones need it spelled out -- otherwise the hover dot shows at (0, 0). */
+#chart-svg [hidden] { display: none; }
 
 #chart-crosshair {
   stroke: var(--muted);

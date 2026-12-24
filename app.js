@@ -69,6 +69,15 @@ function updateValueLabels(inputs) {
   outs.T.textContent = inputs.T.toFixed(3);
 }
 
+/** Exposes each slider's position (0 to 1) to the CSS that draws its blue fill. */
+function updateSliderFills() {
+  for (const slider of Object.values(sliders)) {
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    slider.style.setProperty('--fill', (Number(slider.value) - min) / (max - min));
+  }
+}
+
 // --- Shared metric evaluation, used by both the readouts panel and the
 // chart so they can never disagree about what "Theta" or "Vega" means. ---
 
@@ -132,6 +141,7 @@ function setReadout(el, text) {
 function recompute() {
   const inputs = readInputs();
   updateValueLabels(inputs);
+  updateSliderFills();
 
   setReadout(results.price, formatValue('price', metricAt('price', inputs.S, inputs)));
   setReadout(results.delta, formatValue('delta', metricAt('delta', inputs.S, inputs)));
