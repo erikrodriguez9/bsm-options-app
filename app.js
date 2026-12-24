@@ -131,14 +131,19 @@ updateThemeToggle();
 
 const METRICS = {
   price: { label: 'Price', title: 'Stock Price vs Option Price', unit: '', decimals: 2, dollar: true },
+  profit: { label: 'Profit today', title: 'Stock Price vs Profit / Loss', unit: '', decimals: 2, dollar: true },
   delta: { label: 'Delta', title: 'Stock Price vs Delta', unit: '', decimals: 3, dollar: false },
   gamma: { label: 'Gamma', title: 'Stock Price vs Gamma', unit: '', decimals: 4, dollar: false },
   theta: { label: 'Theta', title: 'Stock Price vs Theta', unit: '/day', decimals: 4, dollar: true },
   vega: { label: 'Vega', title: 'Stock Price vs Vega', unit: '/1% vol', decimals: 4, dollar: true },
 };
 
-/** Value of `key` for the current position at stock price S, in display units. */
+/**
+ * Value of `key` for the current position at stock price S, in display units.
+ * Profit is the position's value less what it cost to open (inputs.cost).
+ */
 function metricAt(key, S, inputs) {
+  if (key === 'profit') return metricAt('price', S, inputs) - inputs.cost;
   return positionMetric(key, S, inputs.legs, inputs);
 }
 
@@ -193,6 +198,7 @@ function recompute() {
   costLabel.textContent = isCredit ? 'Net credit' : 'Net cost';
   setReadout(results.price, formatValue('price', isCredit ? -cost : cost));
 
+  inputs.cost = cost;
   inputs.payoff = payoffSummary(inputs.legs, cost);
   const { maxProfit, maxLoss, breakevens } = inputs.payoff;
   const money = (v) => (v === Infinity ? 'Unlimited' : formatValue('price', v));
@@ -209,8 +215,8 @@ function recompute() {
   renderChart(inputs);
 }
 
-// --- Chart: selected metric vs stock price, marker at current S. For Price
-// it also shows the payoff at expiry and the breakevens. ---
+// --- Chart: selected metric vs stock price, marker at current S. Price and
+// Profit / Loss also show the position at expiry and the breakevens. ---
 
 const chartMetricSelect = document.getElementById('chart-metric');
 const svg = document.getElementById('chart-svg');
@@ -218,6 +224,8 @@ const svgNS = 'http://www.w3.org/2000/svg';
 const chartTitle = document.getElementById('chart-title');
 const chartDesc = document.getElementById('chart-desc');
 const chartLegend = document.getElementById('chart-legend');
+const legendToday = document.getElementById('legend-today');
+const legendExpiry = document.getElementById('legend-expiry');
 const gridlinesG = document.getElementById('chart-gridlines');
 const axesG = document.getElementById('chart-axes');
 const payoffPath = document.getElementById('chart-payoff');
@@ -236,14 +244,20 @@ const tableBody = document.querySelector('#chart-table tbody');
 // bottom holds two rows: axis ticks, then breakevens.
 const MARGIN = { left: 66, right: 16, top: 26, bottom: 44 };
 const N_SAMPLES = 121;
-const PAYOFF_LABEL = 'Payoff at expiry';
+
+// Plots with a second, dashed line for the position at expiry. In both, the
+// solid line is today and the dashed line is expiry.
+const EXPIRY_LINES = {
+  price: { today: 'Value today', expiry: 'Payoff at expiry', at: (S, { legs }) => payoffAtExpiry(S, legs) },
+  profit: { today: 'Profit today', expiry: 'Profit at expiry', at: (S, { legs, cost }) => payoffAtExpiry(S, legs) - cost },
+};
 
 // The chart is drawn in real pixels at whatever size CSS gives it.
 const chartSize = { width: 0, height: 0 };
 
 // Cached from the last render, so pointer/keyboard handlers don't have
-// to recompute the curve on every mousemove. `payoffs` is null for Greeks.
-let lastSamples = null; // { xs, ys, payoffs, key, inputs, xScale, yScale }
+// to recompute the curve on every mousemove. `expiryYs` is null for Greeks.
+let lastSamples = null; // { xs, ys, expiryYs, key, inputs, xScale, yScale }
 
 function plotBounds() {
   return {
@@ -331,7 +345,7 @@ function renderChart(inputs) {
   const key = chartMetricSelect.value;
   const { label, title, unit } = METRICS[key];
   const { legs, payoff: { breakevens } } = inputs;
-  const showPayoff = key === 'price';
+  const expiryLine = EXPIRY_LINES[key]; // undefined for Greeks
   const strikes = legs.map((leg) => leg.strike);
   const { min: sMin, max: sMax } = stockPriceRange({ ...inputs, strikes, breakevens });
 
@@ -342,13 +356,13 @@ function renderChart(inputs) {
     xs.push(s);
     ys.push(metricAt(key, s, inputs));
   }
-  const payoffs = showPayoff ? xs.map((s) => payoffAtExpiry(s, legs)) : null;
-  // The payoff only bends at the strikes, so these points draw it exactly.
-  const payoffPoints = showPayoff
-    ? [sMin, ...[...strikes].sort((a, b) => a - b), sMax].map((s) => [s, payoffAtExpiry(s, legs)])
+  const expiryYs = expiryLine ? xs.map((s) => expiryLine.at(s, inputs)) : null;
+  // The expiry line only bends at the strikes, so these points draw it exactly.
+  const expiryPoints = expiryLine
+    ? [sMin, ...[...strikes].sort((a, b) => a - b), sMax].map((s) => [s, expiryLine.at(s, inputs)])
     : [];
 
-  const allYs = [...ys, ...payoffPoints.map(([, v]) => v)];
+  const allYs = [...ys, ...expiryPoints.map(([, v]) => v)];
   let yMin = Math.min(...allYs);
   let yMax = Math.max(...allYs);
   // Legs that cancel out can leave rounding noise rather than an exact tie.
@@ -366,11 +380,15 @@ function renderChart(inputs) {
   const xScale = (s) => left + ((s - sMin) / (sMax - sMin)) * (right - left);
   const yScale = (v) => bottom - ((v - yMin) / (yMax - yMin)) * (bottom - top);
 
-  lastSamples = { xs, ys, payoffs, key, inputs, xScale, yScale };
+  lastSamples = { xs, ys, expiryYs, key, inputs, xScale, yScale };
 
   linePath.setAttribute('d', toPath(xs.map((s, i) => [s, ys[i]]), xScale, yScale));
-  payoffPath.setAttribute('d', toPath(payoffPoints, xScale, yScale));
-  chartLegend.hidden = !showPayoff;
+  payoffPath.setAttribute('d', toPath(expiryPoints, xScale, yScale));
+  chartLegend.hidden = !expiryLine;
+  if (expiryLine) {
+    legendToday.textContent = expiryLine.today;
+    legendExpiry.textContent = expiryLine.expiry;
+  }
 
   // Gridlines + axis ticks (hairline, solid, recessive -- per the
   // dataviz skill's mark spec).
@@ -383,6 +401,12 @@ function renderChart(inputs) {
     addAxisLabel(left - 8, y + 4, formatValue(key, ytick), 'end');
   }
 
+  // The line between profit and loss.
+  if (key === 'profit') {
+    const y = yScale(0);
+    gridlinesG.appendChild(svgEl('line', { x1: left, x2: right, y1: y, y2: y, class: 'chart-zero-line' }));
+  }
+
   const xticks = niceTicks(sMin, sMax, right - left < 400 ? 2 : 4);
   const xDecimals = xticks.some((t) => Math.abs(t - Math.round(t)) > 1e-6) ? 2 : 0;
   for (const xtick of xticks) {
@@ -390,12 +414,14 @@ function renderChart(inputs) {
   }
 
   axesG.appendChild(svgEl('line', { x1: left, x2: right, y1: bottom, y2: bottom, class: 'chart-axis-line' }));
-  if (showPayoff) drawBreakevens(breakevens, xScale, bounds);
+  if (expiryLine) drawBreakevens(breakevens, xScale, bounds);
 
   // Marker at the current stock price. Its value sits above the plot, joined
-  // by the guide line, so it can't cover either line.
+  // by the guide line, so it can't cover either line. Profit today is always
+  // zero at the current price, so Profit / Loss marks the expiry line instead.
   const curS = inputs.S;
-  const curVal = metricAt(key, curS, inputs);
+  const markExpiry = key === 'profit';
+  const curVal = markExpiry ? expiryLine.at(curS, inputs) : metricAt(key, curS, inputs);
   const mx = xScale(curS);
 
   guideLine.setAttribute('x1', mx);
@@ -405,18 +431,20 @@ function renderChart(inputs) {
 
   markerDot.setAttribute('cx', mx);
   markerDot.setAttribute('cy', yScale(curVal));
+  markerDot.classList.toggle('on-expiry', markExpiry);
+  hoverDot.classList.toggle('on-expiry', markExpiry);
 
-  markerLabel.textContent = formatValue(key, curVal);
+  markerLabel.textContent = formatValue(key, curVal) + (markExpiry ? ' at expiry' : '');
   const half = markerLabel.getBBox().width / 2;
   markerLabel.setAttribute('x', Math.min(chartSize.width - half - 2, Math.max(half + 2, mx)));
   markerLabel.setAttribute('y', top - 11);
 
   // Visible title (also the chart's accessible name) and description.
-  chartTitle.textContent = showPayoff && legs.length > 1 ? 'Stock Price vs Strategy Price' : title;
+  chartTitle.textContent = key === 'price' && legs.length > 1 ? 'Stock Price vs Strategy Price' : title;
   chartDesc.textContent =
     `${label} of the ${STRATEGIES[inputs.strategy].name.toLowerCase()} for stock prices from $${sMin.toFixed(2)} to $${sMax.toFixed(2)}. ` +
-    `At the current stock price of $${curS.toFixed(2)}, ${label.toLowerCase()} is ${formatValue(key, curVal)}${unit}.` +
-    (showPayoff ? ` A dashed line shows the payoff at expiry. Breakeven: ${results.breakeven.textContent}.` : '');
+    `At the current stock price of $${curS.toFixed(2)}, ${(markExpiry ? expiryLine.expiry : label).toLowerCase()} is ${formatValue(key, curVal)}${unit}.` +
+    (expiryLine ? ` A dashed line shows the ${expiryLine.expiry.toLowerCase()}. Breakeven: ${results.breakeven.textContent}.` : '');
 
   renderTable(label + (unit ? ` (${unit.replace('/', 'per ')})` : ''));
 
@@ -433,9 +461,10 @@ function tableRow(tag, cells) {
 }
 
 function renderTable(valueHeader) {
-  const { xs, ys, payoffs, key, inputs } = lastSamples;
+  const { xs, ys, key, inputs } = lastSamples;
+  const expiryLine = EXPIRY_LINES[key];
   tableHead.replaceChildren(
-    ...tableRow('th', ['Stock price (S)', valueHeader, ...(payoffs ? [PAYOFF_LABEL] : [])]),
+    ...tableRow('th', ['Stock price (S)', valueHeader, ...(expiryLine ? [expiryLine.expiry] : [])]),
   );
 
   const rowCount = 13;
@@ -454,7 +483,7 @@ function renderTable(valueHeader) {
     tr.append(...tableRow('td', [
       `$${s.toFixed(2)}${isCurrent ? ' (current)' : ''}`,
       formatValue(key, v),
-      ...(payoffs ? [formatValue('price', payoffAtExpiry(s, inputs.legs))] : []),
+      ...(expiryLine ? [formatValue(key, expiryLine.at(s, inputs))] : []),
     ]));
     tableBody.appendChild(tr);
   }
@@ -479,10 +508,10 @@ function tooltipRow(label, value) {
 
 /** Shows the crosshair, dot and value box for sample number `idx`. */
 function showCrosshair(idx) {
-  const { xs, ys, payoffs, key, xScale, yScale } = lastSamples;
+  const { xs, ys, expiryYs, key, xScale, yScale } = lastSamples;
   const { top, bottom } = plotBounds();
   const x = xScale(xs[idx]);
-  const y = yScale(ys[idx]);
+  const y = yScale(key === 'profit' ? expiryYs[idx] : ys[idx]); // same line as the marker
 
   crosshair.removeAttribute('hidden');
   crosshair.setAttribute('x1', x);
@@ -503,7 +532,7 @@ function showCrosshair(idx) {
   tooltip.replaceChildren(
     tooltipRow('S', `$${xs[idx].toFixed(2)}`),
     tooltipRow(METRICS[key].label, formatValue(key, ys[idx])),
-    ...(payoffs ? [tooltipRow(PAYOFF_LABEL, formatValue('price', payoffs[idx]))] : []),
+    ...(expiryYs ? [tooltipRow(EXPIRY_LINES[key].expiry, formatValue(key, expiryYs[idx]))] : []),
   );
   tooltip.removeAttribute('hidden');
 

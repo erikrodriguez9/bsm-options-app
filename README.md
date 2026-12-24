@@ -23,7 +23,8 @@ no dependencies — just static files served by GitHub Pages.
   per-year / per-100-points units the formulas naturally produce.
 - Charts the price (or any Greek) against stock price, with a marker at the
   current spot price. The price chart also shows the payoff at expiry and
-  marks each breakeven. Both axes rescale to fit the current inputs.
+  marks each breakeven. A Profit / Loss plot shows the same thing after
+  subtracting the cost, today and at expiry. Both axes rescale to fit the current inputs.
 - Hover the chart for a crosshair + tooltip, or tab to it and use the arrow
   keys — same information either way. "Show values on hover" switches the
   tooltip off. A collapsible data table underneath covers the

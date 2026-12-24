@@ -388,6 +388,11 @@ input[type="range"]::-moz-range-thumb {
   stroke-width: 1;
 }
 
+.chart-zero-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
 #chart-payoff {
   stroke: var(--muted);
   stroke-width: 2;
@@ -431,6 +436,10 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 600;
   font-family: var(--mono);
 }
+
+/* Match the dashed line when the marker sits on it. */
+#chart-marker.on-expiry,
+#chart-svg #chart-hover-dot.on-expiry { fill: var(--muted); }
 
 /* The browser's built-in [hidden] rule only covers HTML elements, so SVG
    ones need it spelled out -- otherwise the hover dot shows at (0, 0). */

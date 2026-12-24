@@ -112,6 +112,7 @@
             <label for="chart-metric">Plot</label>
             <select id="chart-metric">
               <option value="price" selected>Price</option>
+              <option value="profit">Profit / Loss</option>
               <option value="delta">Delta</option>
               <option value="gamma">Gamma</option>
               <option value="theta">Theta ($/day)</option>
@@ -121,8 +122,8 @@
         </div>
 
         <div id="chart-legend" class="chart-legend">
-          <span><i class="key key-today"></i>Value today</span>
-          <span><i class="key key-payoff"></i>Payoff at expiry</span>
+          <span><i class="key key-today"></i><span id="legend-today">Value today</span></span>
+          <span><i class="key key-payoff"></i><span id="legend-expiry">Payoff at expiry</span></span>
         </div>
 
         <div class="chart-wrap">
