@@ -5,6 +5,7 @@ import {
   gamma, vega,
   thetaCall, thetaPut,
 } from './bsm.js';
+import { stockPriceRange } from './chart-range.js';
 
 const status = document.getElementById('status');
 
@@ -50,6 +51,29 @@ function setOptionType(type) {
 typeCallBtn.addEventListener('click', () => setOptionType('call'));
 typePutBtn.addEventListener('click', () => setOptionType('put'));
 
+// --- Night mode. The saved choice is applied in index.html's <head>. ---
+
+const themeToggle = document.getElementById('theme-toggle');
+
+function isNight() {
+  return document.documentElement.dataset.theme === 'dark';
+}
+
+/** The button names the mode it switches to. */
+function updateThemeToggle() {
+  themeToggle.textContent = isNight() ? 'Day mode' : 'Night mode';
+}
+
+themeToggle.addEventListener('click', () => {
+  const theme = isNight() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem('theme', theme);
+  } catch { /* storage blocked: the choice just won't be remembered */ }
+  updateThemeToggle();
+});
+updateThemeToggle();
+
 /** Reads the five slider values, converting sigma/r from percent to decimal. */
 function readInputs() {
   return {
@@ -82,11 +106,11 @@ function updateSliderFills() {
 // chart so they can never disagree about what "Theta" or "Vega" means. ---
 
 const METRICS = {
-  price: { label: 'Price', unit: '', decimals: 2, dollar: true },
-  delta: { label: 'Delta', unit: '', decimals: 3, dollar: false },
-  gamma: { label: 'Gamma', unit: '', decimals: 4, dollar: false },
-  theta: { label: 'Theta', unit: '/day', decimals: 4, dollar: true },
-  vega: { label: 'Vega', unit: '/1% vol', decimals: 4, dollar: true },
+  price: { label: 'Price', title: 'Stock Price vs Option Price', unit: '', decimals: 2, dollar: true },
+  delta: { label: 'Delta', title: 'Stock Price vs Delta', unit: '', decimals: 3, dollar: false },
+  gamma: { label: 'Gamma', title: 'Stock Price vs Gamma', unit: '', decimals: 4, dollar: false },
+  theta: { label: 'Theta', title: 'Stock Price vs Theta', unit: '/day', decimals: 4, dollar: true },
+  vega: { label: 'Vega', title: 'Stock Price vs Vega', unit: '/1% vol', decimals: 4, dollar: true },
 };
 
 /**
@@ -175,6 +199,7 @@ const markerLabel = document.getElementById('chart-marker-label');
 const crosshair = document.getElementById('chart-crosshair');
 const hoverDot = document.getElementById('chart-hover-dot');
 const tooltip = document.getElementById('chart-tooltip');
+const hoverValuesToggle = document.getElementById('hover-values');
 const tableHeader = document.getElementById('chart-table-metric-header');
 const tableBody = document.querySelector('#chart-table tbody');
 
@@ -227,9 +252,8 @@ function svgText(x, y, content, extraClass = '') {
 
 function renderChart(inputs) {
   const key = chartMetricSelect.value;
-  const { label, unit } = METRICS[key];
-  const sMin = Number(sliders.S.min);
-  const sMax = Number(sliders.S.max);
+  const { label, title, unit } = METRICS[key];
+  const { min: sMin, max: sMax } = stockPriceRange(inputs);
 
   const xs = [];
   const ys = [];
@@ -280,10 +304,11 @@ function renderChart(inputs) {
     axesG.appendChild(label);
   }
 
-  for (const xtick of [sMin, (sMin + sMax) / 2, sMax]) {
-    const x = xScale(xtick);
-    const t = svgText(x, bottom + 18, `$${xtick.toFixed(0)}`);
-    t.setAttribute('text-anchor', xtick === sMin ? 'start' : xtick === sMax ? 'end' : 'middle');
+  const xticks = niceTicks(sMin, sMax);
+  const xDecimals = xticks.some((t) => Math.abs(t - Math.round(t)) > 1e-6) ? 2 : 0;
+  for (const xtick of xticks) {
+    const t = svgText(xScale(xtick), bottom + 18, `$${xtick.toFixed(xDecimals)}`);
+    t.setAttribute('text-anchor', 'middle');
     axesG.appendChild(t);
   }
 
@@ -329,11 +354,11 @@ function renderChart(inputs) {
   markerLabelBg.setAttribute('width', labelBox.width + 8);
   markerLabelBg.setAttribute('height', labelBox.height + 4);
 
-  // Titles for assistive tech, kept in sync with what's plotted.
+  // Visible title (also the chart's accessible name) and description.
   const typeLabel = optionType === 'call' ? 'call' : 'put';
-  chartTitle.textContent = `${label} vs stock price`;
+  chartTitle.textContent = title;
   chartDesc.textContent =
-    `${label} of the ${typeLabel} for stock prices from $${sMin.toFixed(0)} to $${sMax.toFixed(0)}. ` +
+    `${label} of the ${typeLabel} for stock prices from $${sMin.toFixed(2)} to $${sMax.toFixed(2)}. ` +
     `At the current stock price of $${curS.toFixed(2)}, ${label.toLowerCase()} is ${formatValue(key, curVal)}${unit}.`;
 
   tableHeader.textContent = `${label}${unit ? ' (' + unit.replace('/', 'per ') + ')' : ''}`;
@@ -403,6 +428,12 @@ function showCrosshairAt(clientX) {
   hoverDot.setAttribute('cx', x);
   hoverDot.setAttribute('cy', y);
 
+  // The toggle hides only the value box; the crosshair and dot stay.
+  if (!hoverValuesToggle.checked) {
+    tooltip.setAttribute('hidden', '');
+    return idx;
+  }
+
   tooltip.removeAttribute('hidden');
   clearChildren(tooltip);
   const rowS = document.createElement('div');
@@ -444,7 +475,9 @@ svg.addEventListener('pointerleave', hideCrosshair);
 let focusedIndex = null;
 svg.addEventListener('focus', () => {
   if (!lastSamples) return;
-  focusedIndex = Math.round(((Number(sliders.S.value) - Number(sliders.S.min)) / (Number(sliders.S.max) - Number(sliders.S.min))) * (lastSamples.xs.length - 1));
+  const { xs, inputs } = lastSamples;
+  const last = xs.length - 1;
+  focusedIndex = Math.round(((inputs.S - xs[0]) / (xs[last] - xs[0])) * last);
   showFocusedTooltip();
 });
 svg.addEventListener('blur', hideCrosshair);

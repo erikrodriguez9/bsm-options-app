@@ -18,9 +18,12 @@ no dependencies — just static files served by GitHub Pages.
   volatility** — the conventions traders actually use, rather than the raw
   per-year / per-100-points units the formulas naturally produce.
 - Charts the price (or any Greek) against stock price, with a marker at the
-  current spot price. Hover for a crosshair + tooltip, or tab to the chart
-  and use the arrow keys — same information either way. A collapsible data
-  table underneath covers the no-hover/no-JS-interaction case.
+  current spot price. Both axes rescale to fit the current inputs.
+- Hover the chart for a crosshair + tooltip, or tab to it and use the arrow
+  keys — same information either way. "Show values on hover" switches the
+  tooltip off. A collapsible data table underneath covers the
+  no-hover/no-JS-interaction case.
+- Has a night mode, switched from the header and remembered between visits.
 - Degrades gracefully at the edges: time-to-expiry of 0 collapses exactly to
   intrinsic value, volatility of 0 collapses to the deterministic
   risk-free-growth payoff, and nothing on the page ever shows `NaN`.
@@ -28,12 +31,14 @@ no dependencies — just static files served by GitHub Pages.
 ## Project structure
 
 ```
-index.html   Page structure and layout
-style.css    All styling (IE University's brand colors — see below)
-bsm.js       Pure math: normal CDF, d1/d2, pricing, and Greeks.
-             No DOM, no state — just functions in, numbers out.
-app.js       Wires the DOM (sliders, toggle, chart) to bsm.js.
-test/        node:test suite — run with `npm test`
+index.html      Page structure and layout
+style.css       All styling, day and night (IE University's brand
+                colors — see below)
+bsm.js          Pure math: normal CDF, d1/d2, pricing, and Greeks.
+                No DOM, no state — just functions in, numbers out.
+chart-range.js  Picks the stock-price range for the chart's x-axis.
+app.js          Wires the DOM (sliders, toggles, chart) to the above.
+test/           node:test suite — run with `npm test`
 ```
 
 `bsm.js` is deliberately kept free of any DOM or browser dependency so it can
@@ -76,7 +81,8 @@ install. Covers:
 
 Colors are IE University's official brand palette (navy `#00338D` /
 Pantone 287C and cyan `#0097DC` / Pantone 2925C), taken from IE's published
-brand guide. Chart colors and contrast were checked against WCAG and
+brand guide. Night mode keeps the cyan and swaps the navy ink for a light
+blue on dark navy panels. Chart colors and contrast were checked against WCAG and
 colorblind-safety targets rather than chosen by eye.
 
 ## Out of scope (for now)

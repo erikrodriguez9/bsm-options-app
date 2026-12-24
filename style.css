@@ -1,6 +1,7 @@
 :root {
-  /* Commit to one explicit light theme (matching IE's own brand pages)
-     regardless of the viewer's OS setting -- without this, browsers
+  /* Light is the default (matching IE's own brand pages) regardless of
+     the viewer's OS setting; night mode is opt-in via the header button
+     (see :root[data-theme="dark"] below). Without this, browsers
      render native form controls (range-input track, etc.) using the
      OS's dark palette even though every other color here is explicit. */
   color-scheme: light;
@@ -30,6 +31,11 @@
   --chart-series-1: #0097dc;
   --chart-grid: #e3e8ef;
 
+  --price-card-bg: linear-gradient(135deg, rgba(0, 151, 220, 0.08), rgba(0, 51, 141, 0.05));
+  --price-card-border: rgba(0, 51, 141, 0.12);
+  --panel-shadow: 0 1px 3px rgba(26, 39, 68, 0.08);
+  --tooltip-shadow: 0 2px 8px rgba(26, 39, 68, 0.15);
+
   /* Spacing scale -- applied to the major gaps/padding below, not a full
      literal-to-token refactor of every rule in this file. */
   --space-1: 0.25rem;
@@ -39,6 +45,26 @@
   --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+}
+
+/* Night mode: deep navy surfaces with light ink. IE's cyan stays as the
+   accent and chart color (validated against this panel color with the
+   dataviz skill's validate_palette.js). --navy is the "strong ink / filled
+   button" role, so here it becomes a light blue, with dark text on it. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a1222;
+  --panel: #131f38;
+  --border: #3a4b6b;
+  --text: #e6ecf7;
+  --muted: #a3b3cd;
+  --navy: #9ccbff;
+  --on-navy: #0a1222;
+  --chart-grid: #243352;
+  --price-card-bg: linear-gradient(135deg, rgba(0, 151, 220, 0.22), rgba(0, 151, 220, 0.08));
+  --price-card-border: rgba(156, 203, 255, 0.22);
+  --panel-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --tooltip-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
 * { box-sizing: border-box; }
@@ -52,7 +78,28 @@ body {
   line-height: 1.5;
 }
 
-header { margin-bottom: var(--space-2); }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+#theme-toggle {
+  flex-shrink: 0;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--navy);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#theme-toggle:hover { border-color: var(--accent); }
 
 h1 {
   margin: 0;
@@ -94,7 +141,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.875rem;
-  box-shadow: 0 1px 3px rgba(26, 39, 68, 0.08);
+  box-shadow: var(--panel-shadow);
 }
 
 .panel h2 {
@@ -267,8 +314,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .price-row {
-  background: linear-gradient(135deg, rgba(0, 151, 220, 0.08), rgba(0, 51, 141, 0.05));
-  border: 1px solid rgba(0, 51, 141, 0.12);
+  background: var(--price-card-bg);
+  border: 1px solid var(--price-card-border);
   border-radius: 8px;
   padding: var(--space-2) var(--space-4);
 }
@@ -309,6 +356,19 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .chart-controls label { color: var(--muted); }
+
+.hover-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-right: var(--space-3);
+  cursor: pointer;
+}
+
+.hover-toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+}
 
 .chart-controls select {
   background: var(--bg);
@@ -441,7 +501,7 @@ input[type="range"]::-moz-range-thumb {
   padding: 0.4rem 0.6rem;
   font-size: 0.8rem;
   white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(26, 39, 68, 0.15);
+  box-shadow: var(--tooltip-shadow);
   transform: translate(-50%, -115%);
 }
 

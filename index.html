@@ -7,12 +7,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    // Runs before first paint so a saved night mode doesn't flash light.
+    try {
+      if (localStorage.getItem('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+    } catch { /* storage blocked: stay in the default light theme */ }
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>Black-Scholes-Merton Option Pricer</h1>
-    <p class="subtitle">European options, no dividends. Prices and Greeks update live.</p>
+    <div>
+      <h1>Black-Scholes-Merton Option Pricer</h1>
+      <p class="subtitle">European options, no dividends. Prices and Greeks update live.</p>
+    </div>
+    <button type="button" id="theme-toggle">Night mode</button>
   </header>
 
   <main>
@@ -93,8 +102,9 @@
 
     <section id="chart-panel" class="panel">
       <div class="chart-head">
-        <h2>Chart</h2>
+        <h2 id="chart-title">Stock Price vs Option Price</h2>
         <div class="chart-controls">
+          <label class="hover-toggle"><input type="checkbox" id="hover-values" checked> Show values on hover</label>
           <label for="chart-metric">Plot</label>
           <select id="chart-metric">
             <option value="price" selected>Price</option>
@@ -108,7 +118,6 @@
 
       <div class="chart-wrap">
         <svg id="chart-svg" viewBox="0 0 600 450" preserveAspectRatio="none" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc" tabindex="0">
-          <title id="chart-title">Price vs stock price</title>
           <desc id="chart-desc">Line chart of the selected value against stock price, with a marker at the current stock price.</desc>
           <g id="chart-gridlines"></g>
           <g id="chart-axes"></g>
