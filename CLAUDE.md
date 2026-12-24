@@ -22,13 +22,15 @@ GitHub Pages serves the `main` branch, so every push to `main` goes live at http
 
 ## Architecture
 
-`bsm.js` (pricing and Greeks for one option), `position.js` (strategies made of several options) and `chart-range.js` (the chart's x-axis range) are pure: no DOM or state, so Node can test them directly. `app.js` holds all DOM code and has no automated tests; check UI changes in a browser.
+`bsm.js` (pricing and Greeks for one option), `position.js` (strategies made of several options), `implied-vol.js` and `chart-range.js` (the chart's x-axis range) are pure: no DOM or state, so Node can test them directly. `app.js` holds all DOM code and has no automated tests; check UI changes in a browser.
 
 **Data flow:** every input change calls `recompute()` in `app.js`, which updates the readouts and chart. `values` holds the inputs and is the source of truth, not the sliders, which can only hold multiples of their step. `renderChart()` caches its samples and scales in `lastSamples`, which the pointer and keyboard crosshair handlers use.
 
 **Number fields:** while typing, the field's text is left alone and the model uses the number held to the slider's range; empty or invalid text is ignored. The text is corrected on blur or Enter.
 
 **Positions:** a single option is just a one-leg position. `readInputs()` builds `inputs.legs` from the chosen entry in `STRATEGIES`, and everything downstream works on legs. To add a strategy, add it to `STRATEGIES` and to the `#strategy` menu in `index.html`. Width is a fraction of the strike, so strikes stay positive. A negative price means a net credit. `payoffSummary()` gets max profit, max loss and breakevens exactly from the legs, not from chart samples; `Infinity` means unlimited. On the chart, Price shows gross value and payoff, and Profit / Loss subtracts `inputs.cost` from both. In either one the solid line is today and the dashed line is expiry (`EXPIRY_LINES` in `app.js`).
+
+**Implied volatility:** single options only. `impliedVol()` returns a status rather than throwing or returning `NaN`, and `updateImpliedVol()` turns each status into a message. It refuses to answer when a half-cent change in price would move the result by more than 5 points.
 
 **Units:** `bsm.js` takes `sigma` and `r` as decimals and returns raw theta (per year) and vega (per 1.00 of volatility). The inputs use percentages; `readInputs()` converts them. `positionMetric()` in `position.js` converts to display units (theta per calendar day, vega per 1 percentage point). Readouts and chart both go through `metricAt()` (a thin wrapper around it) and `METRICS`, so they can't disagree.
 
@@ -46,4 +48,4 @@ GitHub Pages serves the `main` branch, so every push to `main` goes live at http
 
 ## Scope
 
-Out of scope for now: implied volatility, Monte Carlo pricing and dividends. The planned next feature is a toggle that explains each input and output in plain language, like a study guide.
+Out of scope for now: Monte Carlo pricing and dividends. The planned next feature is a toggle that explains each input and output in plain language, like a study guide.

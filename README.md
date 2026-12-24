@@ -16,6 +16,9 @@ no dependencies — just static files served by GitHub Pages.
   the center and Width (as a % of the strike) sets the other strikes.
 - Shows net cost (or credit), maximum profit, maximum loss and breakevens at
   expiry, ignoring interest on the premium.
+- Finds the implied volatility of a call or put from its market price, and can
+  apply it to the volatility input. When a price has no reliable answer, it
+  says why.
 - Computes delta, gamma, theta, and vega for the whole position. Everything
   updates live as you drag a slider or type a value.
 - Theta is shown **per calendar day** and vega **per 1 percentage point of
@@ -44,6 +47,7 @@ bsm.js          Pure math: normal CDF, d1/d2, pricing, and Greeks.
                 No DOM, no state — just functions in, numbers out.
 position.js     Strategies: builds a position's legs, totals their price and
                 Greeks using bsm.js, and works out payoff and breakevens.
+implied-vol.js  Solves for the volatility that matches a market price.
 chart-range.js  Picks the stock-price range for the chart's x-axis.
 app.js          Wires the DOM (inputs, readouts, chart) to the above.
 test/           node:test suite — run with `npm test`
@@ -95,8 +99,7 @@ colorblind-safety targets rather than chosen by eye.
 
 ## Out of scope (for now)
 
-Implied volatility, Monte Carlo pricing, and
-dividends. A planned next feature is a toggle that explains each input and
+Monte Carlo pricing and dividends. A planned next feature is a toggle that explains each input and
 output in plain language — short definitions with illustrations, like a
 study-guide/flashcard mode for anyone learning the model.
 

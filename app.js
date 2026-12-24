@@ -1,9 +1,10 @@
-// Wiring between the DOM and the pure maths in position.js, bsm.js
-// and chart-range.js.
+// Wiring between the DOM and the pure maths in position.js, bsm.js,
+// implied-vol.js and chart-range.js.
 import {
   STRATEGIES, buildLegs, positionMetric, payoffAtExpiry, payoffSummary,
 } from './position.js';
 import { stockPriceRange } from './chart-range.js';
+import { impliedVol } from './implied-vol.js';
 
 const status = document.getElementById('status');
 
@@ -80,6 +81,62 @@ function updateStrategyControls({ strategy, legs, K, width }) {
     .join(', ');
   legsText.textContent = text[0].toUpperCase() + text.slice(1);
 }
+
+// --- Implied volatility: finds the volatility that matches a market price.
+// Single options only, since a strategy's price can match more than one. ---
+
+const marketPrice = document.getElementById('market-price');
+const marketPriceValue = document.getElementById('market-price-value');
+const ivUnavailable = document.getElementById('iv-unavailable');
+const ivRow = document.getElementById('iv-row');
+const ivResult = document.getElementById('iv-result');
+const ivApply = document.getElementById('iv-apply');
+
+let ivPercent = null; // the result, in the volatility field's units and precision
+
+function updateImpliedVol({ legs, S, r, T }) {
+  const isSingle = legs.length === 1;
+  marketPriceValue.hidden = !isSingle;
+  ivUnavailable.hidden = isSingle;
+  ivRow.hidden = !isSingle;
+  ivPercent = null;
+  ivApply.hidden = true;
+  if (!isSingle) return;
+
+  const price = marketPrice.valueAsNumber;
+  if (!Number.isFinite(price)) {
+    ivResult.textContent = 'Enter a price to find its implied volatility.';
+    return;
+  }
+
+  const { type, strike } = legs[0];
+  const { status, sigma, limit } = impliedVol({ type, price, S, K: strike, r, T });
+  if (status !== 'ok') {
+    ivResult.textContent = {
+      expired: 'No time left, so volatility has no effect.',
+      below: `Too low. This ${type} is worth at least ${formatValue('price', limit)}.`,
+      above: `Too high. This ${type} must be worth less than ${formatValue('price', limit)}.`,
+      tooHigh: 'Implied volatility is over 500%.',
+      insensitive: 'Volatility barely changes this price, so there is no reliable answer.',
+    }[status];
+    return;
+  }
+
+  ivPercent = Number((sigma * 100).toFixed(INPUTS.sigma.decimals));
+  const isOverLimit = ivPercent > INPUTS.sigma.max;
+  ivResult.textContent =
+    `Implied volatility ${ivPercent.toFixed(2)}%${isOverLimit ? ` (over the ${INPUTS.sigma.max}% limit)` : ''}`;
+  ivApply.hidden = false;
+  ivApply.disabled = isOverLimit || ivPercent === values.sigma;
+}
+
+marketPrice.addEventListener('input', recompute);
+ivApply.addEventListener('click', () => {
+  values.sigma = ivPercent;
+  INPUTS.sigma.slider.value = ivPercent;
+  showInField('sigma');
+  recompute();
+});
 
 /** Current inputs in model units, plus the position's legs. */
 function readInputs() {
@@ -190,6 +247,7 @@ function recompute() {
   const inputs = readInputs();
   updateSliderFills();
   updateStrategyControls(inputs);
+  updateImpliedVol(inputs);
 
   // A position that pays you to open it has a negative price: show it as a
   // positive credit. Amounts that round to $0.00 stay a cost.
@@ -242,7 +300,7 @@ const tableBody = document.querySelector('#chart-table tbody');
 
 // The top margin holds the current value's label, clear of both lines. The
 // bottom holds two rows: axis ticks, then breakevens.
-const MARGIN = { left: 66, right: 16, top: 26, bottom: 44 };
+const MARGIN = { left: 66, right: 22, top: 26, bottom: 44 };
 const N_SAMPLES = 121;
 
 // Plots with a second, dashed line for the position at expiry. In both, the
