@@ -21,7 +21,10 @@
       <h1>Black-Scholes-Merton Option Pricer</h1>
       <p class="subtitle">European options, no dividends. Prices and Greeks update live.</p>
     </div>
-    <button type="button" id="theme-toggle">Night mode</button>
+    <div class="header-actions">
+      <button type="button" id="study-toggle">Study mode</button>
+      <button type="button" id="theme-toggle">Night mode</button>
+    </div>
   </header>
 
   <main>
@@ -176,10 +179,18 @@
     </div>
   </main>
 
+  <div id="study-view" role="main" hidden>
+    <h2>Option pricing flashcards</h2>
+    <p class="study-hint">Click a card to flip it.</p>
+    <div id="study-filters" role="group" aria-label="Filter by topic"></div>
+    <div id="study-grid"></div>
+  </div>
+
   <footer>
     <p id="status">Loading&hellip;</p>
   </footer>
 
   <script type="module" src="app.js"></script>
+  <script type="module" src="study.js"></script>
 </body>
 </html>

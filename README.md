@@ -6,7 +6,7 @@ no dependencies — just static files served by GitHub Pages.
 
 **Live app:** https://erikrodriguez9.github.io/bsm-options-app/
 
-![Screenshot of the option pricer: sliders for S, K, volatility, rate and time to expiry; a Price & Greeks panel; and a chart of price vs. stock price with a marker at the current price.](docs/screenshot.png)
+![Screenshot of the option pricer: strategy, stock price, strike, volatility, rate and time inputs; a row with net cost, max profit, max loss and breakeven; a chart of value today and payoff at expiry against stock price; and a row of Greeks.](docs/screenshot.png)
 
 ## What it does
 
@@ -32,6 +32,9 @@ no dependencies — just static files served by GitHub Pages.
   keys — same information either way. "Show values on hover" switches the
   tooltip off. A collapsible data table underneath covers the
   no-hover/no-JS-interaction case.
+- Has a Study Mode: flashcards for the terms behind options, the model, the
+  Greeks, volatility and the strategies, each with a definition and why it
+  matters. Link straight to it with `#study`.
 - Has a night mode, switched from the header and remembered between visits.
 - Degrades gracefully at the edges: time-to-expiry of 0 collapses exactly to
   intrinsic value, volatility of 0 collapses to the deterministic
@@ -50,6 +53,8 @@ position.js     Strategies: builds a position's legs, totals their price and
 implied-vol.js  Solves for the volatility that matches a market price.
 chart-range.js  Picks the stock-price range for the chart's x-axis.
 app.js          Wires the DOM (inputs, readouts, chart) to the above.
+study-cards.js  The flashcards' text.
+study.js        Shows Study Mode and flips the cards.
 test/           node:test suite — run with `npm test`
 ```
 
@@ -94,14 +99,12 @@ install. Covers:
 Colors are IE University's official brand palette (navy `#00338D` /
 Pantone 287C and cyan `#0097DC` / Pantone 2925C), taken from IE's published
 brand guide. Night mode keeps the cyan and swaps the navy ink for a light
-blue on dark navy panels. Chart colors and contrast were checked against WCAG and
-colorblind-safety targets rather than chosen by eye.
+blue on dark navy panels. Chart colors and contrast were checked against
+WCAG and colorblind-safety targets rather than chosen by eye.
 
 ## Out of scope (for now)
 
-Monte Carlo pricing and dividends. A planned next feature is a toggle that explains each input and
-output in plain language — short definitions with illustrations, like a
-study-guide/flashcard mode for anyone learning the model.
+Monte Carlo pricing and dividends.
 
 ## Deployment
 
